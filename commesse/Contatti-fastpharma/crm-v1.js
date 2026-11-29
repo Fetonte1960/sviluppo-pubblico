@@ -582,6 +582,34 @@
   if(!r.ok)throw new Error("Archivio non disponibile (HTTP "+r.status+").");
   return await r.json();
  }
+ // The version is returned by the running service, not inferred from frontend assets.
+ let serviceMetaRequest=null;
+ function showServiceVersion(info){
+  const el=$("#serviceVersion");
+  if(!el)return;
+  const v=info?.serviceVersion;
+  el.textContent=typeof v==="string"&&/^\d+\.\d+\.\d+$/.test(v)?"Servizio V"+v:"Servizio: n.d.";
+  el.title=info?.serviceMode==="integrated"?"Backend integrato":info?.serviceMode==="standalone"?"Backend autonomo":"Versione non comunicata dal servizio";
+ }
+ function readServiceMeta(){
+  if(serviceMetaRequest)return serviceMetaRequest;
+  serviceMetaRequest=(async()=>{
+   for(let attempt=0;attempt<2;attempt++){
+    try{
+     const response=await fetch(base+"/api/meta",{cache:"no-store",signal:AbortSignal.timeout(35000)});
+     if(response.ok){
+      const info=await response.json();showServiceVersion(info);return info;
+     }
+     if(response.status<500&&response.status!==429)throw Error("HTTP "+response.status);
+    }catch(error){
+     if(attempt===1)throw error;
+    }
+    if(attempt===0)await new Promise(resolve=>setTimeout(resolve,1000));
+   }
+   throw Error("Servizio non disponibile.");
+  })().catch(error=>{showServiceVersion(null);throw error;}).finally(()=>{serviceMetaRequest=null;});
+  return serviceMetaRequest;
+ }
  // Nome centralizzato in ADMINKEYNAME, letto soltanto come metadato non segreto.
  let chromeCredentialId="FastPharma";
  const previousChromeCredentialIds=["Gestione contatti","FastPharma-TEST"];
@@ -591,11 +619,7 @@
   if(chromeNameLookup)return chromeNameLookup;
   chromeNameLookup=(async()=>{
    try{
-    const response=await fetch(base+"/api/meta",{
-     cache:"no-store",signal:AbortSignal.timeout(10000)
-    });
-    if(!response.ok)return;
-    const info=await response.json();
+    const info=await readServiceMeta();
     const candidate=info?.adminKeyName;
     if(typeof candidate==="string" && candidate.trim() &&
        candidate.length<=120 && !/[\x00-\x1f\x7f]/.test(candidate))
@@ -669,11 +693,7 @@
   .replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
  async function fetchOidcMeta(){
   if(oidcMeta)return oidcMeta;
-  const response=await fetch(base+"/api/meta",{
-   cache:"no-store",signal:AbortSignal.timeout(35000)
-  });
-  if(!response.ok)throw Error("FastPharma Access non disponibile (HTTP "+response.status+").");
-  const info=await response.json();
+  const info=await readServiceMeta();
   if(info.authentication!=="openid-connect"||
      info.oidcClientId!=="fastpharma-contatti"||
      !/^https:\/\//.test(info.oidcAuthorization||"")||
@@ -1183,6 +1203,8 @@
  $("#legacyLogin").hidden=oidcMode;
  $("#oidcLogin").hidden=!oidcMode;
  if(oidcMode)void initOidc();
+ if(desktop)void readServiceMeta().catch(()=>{});
+ if(oidcMode||desktop)window.addEventListener("focus",()=>{void readServiceMeta().catch(()=>{});});
  if(!desktop&&!oidcMode){
   void loadAdminCredentialName();
   // Se il primo fetch fallisce durante il cold start di Render Free,

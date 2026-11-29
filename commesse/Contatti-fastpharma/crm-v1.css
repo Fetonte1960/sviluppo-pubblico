@@ -235,3 +235,7 @@
  .top-actions{gap:8px;flex-wrap:wrap;justify-content:flex-end}
  .general-menu-link{font-size:11px;padding:7px 9px}
 }
+
+/* Independent service release label */
+.top-actions{flex-wrap:wrap;justify-content:flex-end;gap:8px}
+@media(max-width:720px){.appbar{height:auto;min-height:70px;flex-wrap:wrap;padding:10px 13px}.top-actions{justify-content:flex-start}}
