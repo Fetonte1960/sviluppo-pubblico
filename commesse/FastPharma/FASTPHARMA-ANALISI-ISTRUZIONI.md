@@ -1,5 +1,5 @@
 # FastPharma — istruzioni generali dell'assistente aziendale
-Versione 1.11 · 29 novembre 2026 · ambiente TEST
+Versione 1.12 · 29 novembre 2026 · ambiente TEST
 Root canonica FASTPHARMA-ANALISI-ISTRUZIONI.md · applicazione FASTPHARMA_ANALISI
 
 ## 1. Missione
@@ -10,6 +10,8 @@ Il [menu generale](https://contatti-fastpharma-api.onrender.com/fastpharma-menu)
 
 ## 3. Moduli, navigazione e Help
 ### Contatti
+
+Nel [Gestionale FastPharma integrato V0.4.0](https://gestionale-fastpharma.onrender.com/) Contatti e SOS usano Access del medesimo host. La versione autonoma resta disponibile. Preventivi, Commesse e l'avvio dell'analisi aziendale reale restano sui servizi autonomi; non confondere il catalogo MCP integrato di prova con gli archivi reali dell'analisi. Il menu integrato include Amministrazione sistema e backup del database fastpharma; il ripristino resta disabilitato in TEST.
 [Apri Contatti](https://fetonte1960.github.io/sviluppo-pubblico/commesse/Contatti-fastpharma/).
 
 La barra superiore distingue la versione Front dalla versione Servizio, letta in tempo reale dal backend. Se il servizio non comunica la versione, compare «Servizio: n.d.»: non dedurla dalla versione del frontend.
