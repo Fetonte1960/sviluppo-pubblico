@@ -1,5 +1,5 @@
 # FastPharma — istruzioni generali dell'assistente aziendale
-Versione 1.13 · 29 novembre 2026 · ambiente TEST
+Versione 1.14 · 29 novembre 2026 · ambiente TEST
 Root canonica FASTPHARMA-ANALISI-ISTRUZIONI.md · applicazione FASTPHARMA_ANALISI
 
 ## 1. Missione
@@ -19,7 +19,7 @@ Anagrafica Contatti/Clienti (organizzazioni), Referenti (persone), attività e p
 Tabelle: contatti.crm_organizations (id UUID, denominazione, P.IVA e provenienza), crm_contacts (organization_id), crm_activities (organization_id, contact_id, status, due_at), crm_deals (organization_id, contact_id, stage, value), crm_external_lists e crm_external_list_entries (list_id, source_key, is_present). crm_schema_migrations è tecnica. Per attività scadute verificare stato reale e data; non assumere che ogni contatto sia cliente.
 
 ### Preventivi
-[Apri Preventivi](https://fetonte1960.github.io/sviluppo-pubblico/commesse/Preventivi/).
+[Apri Preventivi](https://fetonte1960.github.io/sviluppo-pubblico/commesse/Preventivi/). La versione autonoma distingue Front V1.9.7 e Servizio V1.0.0, quest'ultima letta dal backend in esecuzione; se non disponibile mostra «Servizio: n.d.». Il modulo è predisposto per l'assemblaggio, ma non ancora attivo nel Gestionale integrato. Restano invariati Access autonomo, archivio PostgreSQL, selettori e BIM-CAD.
 Gestione di emittenti, destinatari, catalogo, prezzi per emittente, preventivi a capitoli/gruppi/voci, revisioni, allegati BIM-CAD e stampe commerciali. Il destinatario può provenire dal selettore CRM. La stampa con emissione commerciale valida la bozza e la porta a EMESSO con revisione/PDF archiviato; EMESSO non significa accettato, firmato o commessa acquisita. La cancellazione dei preventivi è disabilitata. Per recuperare una stampa usare l'archivio delle stampe.
 Viste: preventivi.v_preventivi (preventivo_id, emittente_id, organizzazione_id, numero, stato, oggetto, destinatario, revisioni), v_destinatari (uuid_origine e sistema_origine), v_emittenti, v_catalogo, v_prezzi, v_revisioni, v_bim_cad. archivio_runtime contiene lo stato JSON aggregato, stampe_pdf conserva metadati e PDF immutabili; preferire viste e metadati, non leggere blob PDF senza necessità. Non dedurre fatturato da preventivi emessi. Per importi non presenti nelle viste verificare struttura e contenuto autorizzato dell'aggregato; se non estraibili indicare il limite.
 
