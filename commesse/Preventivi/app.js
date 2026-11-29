@@ -1,24 +1,31 @@
 "use strict";
 // Demo only. GitHub Pages hosts this static frontend; the authorized API URL is configured explicitly.
 // No Neon credentials, company identity tokens or internal secrets in the frontend.
-const APP_VERSION="1.9.6";
+const APP_VERSION="1.9.7";
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // Public API origin is not a secret. Quote calculations and internal costs remain on Render.
-const defaultApiBase = "https://preventivi-demo-api.onrender.com";
+const integratedMode=document.documentElement.dataset.integrated==="true";
+const defaultApiBase = integratedMode?location.origin+"/preventivi":"https://preventivi-demo-api.onrender.com";
 // Ignora configurazioni legacy di API arbitrarie su Pages: non inviare bearer fuori dominio TEST.
-let apiBase = location.hostname==="fetonte1960.github.io"
+let apiBase = integratedMode?defaultApiBase:location.hostname==="fetonte1960.github.io"
  ? defaultApiBase : (localStorage.getItem("preventivi-demo-api") || defaultApiBase);
 // In ambiente Pages i bearer possono raggiungere soltanto il backend TEST autorizzato.
 function checkApiOrigin(){
+ if(integratedMode&&apiBase!==defaultApiBase)throw Error("API integrata non valida.");
  if(location.hostname==="fetonte1960.github.io" && apiBase!==defaultApiBase)
    throw Error("Per sicurezza FastPharma Access consente solo il backend Preventivi TEST.");
 }
 const accessClientId="fastpharma-preventivi";
 const accessTransactionKey="fastpharma.preventivi.pkce.v1";
-const accessRedirect=location.origin+location.pathname;
+const accessRedirect=integratedMode?location.origin+"/preventivi/":location.origin+location.pathname;
 let accessToken="",accessMeta=null,localDemo=false;
+function showServiceVersion(info){
+ const v=info?.serviceVersion;
+ const label=typeof v==="string"&&/^\d+\.\d+\.\d+$/.test(v)?"Servizio V"+v:"Servizio: n.d.";
+ for(const id of ["serviceVersion","infoServiceVersion"])if($(id))$(id).textContent=label;
+}
 function accessFeedback(message,error=false){
  const label=$("accessStatus");label.textContent=message;
  label.style.color=error?"#a12727":"#36596a";
@@ -39,6 +46,7 @@ async function loadAccessMetadata(){
    const res=await fetch(apiBase+"/api/meta",{cache:"no-store",signal:AbortSignal.timeout(25000)});
    if(!res.ok)throw Error("HTTP "+res.status);
    const info=await res.json();
+   showServiceVersion(info);
    if(info.authentication==="demo-local" && location.hostname!=="fetonte1960.github.io"){
     localDemo=true;accessMeta=info;return info;
    }
@@ -61,6 +69,13 @@ async function beginAccessLogin(){
  accessFeedback("Collegamento al servizio di autenticazione FastPharma…");
  try{
   const info=await loadAccessMetadata();
+  if(integratedMode){
+   if(localDemo)throw Error("DEMO non consentita nel gestionale integrato.");
+   $("accessGate").hidden=true;
+   const token=await window.FastPharmaIntegratedAuth.authorize(info,accessClientId,"preventivi",accessRedirect);
+   if(!token)return;
+   accessToken=token;await request("/api/auth/check");await connect();showAccess(false);return;
+  }
   if(localDemo){showAccess(false);await connect();return;}
   const verifier=urlSafe(crypto.getRandomValues(new Uint8Array(32)));
   const state=urlSafe(crypto.getRandomValues(new Uint8Array(32)));
@@ -78,7 +93,7 @@ async function beginAccessLogin(){
   }))uri.searchParams.set(key,value);
   location.assign(uri.href);
  }catch(e){
-  accessFeedback("Autenticazione non avviata: "+e.message,true);button.disabled=false;
+  showAccess(true);accessFeedback("Autenticazione non avviata: "+e.message,true);button.disabled=false;
  }
 }
 async function completeAccessLogin(){
@@ -117,9 +132,10 @@ async function completeAccessLogin(){
 }
 async function startAccess(){
  showAccess(true);
+ if(integratedMode)$("accessGate").hidden=true;
  $("accessLogin").onclick=()=>{void beginAccessLogin();};
  try{
-  if(await completeAccessLogin())return;
+  if(!integratedMode&&await completeAccessLogin())return;
   await beginAccessLogin();
  }catch(e){
   accessToken="";
@@ -240,12 +256,12 @@ async function request(url, opts={}){
 const json=(method,body)=>({method,body:JSON.stringify(body)});
 async function guard(fn){try{await fn()}catch(e){status(e.message,true);alert("Operazione non completata: "+e.message)}}
 async function connect(){
-  apiBase=$("apiBase").value.trim().replace(/\/$/,"");
+  apiBase=integratedMode?defaultApiBase:$("apiBase").value.trim().replace(/\/$/,"");
   const parsed=new URL(apiBase);
   if(parsed.protocol!=="https:" && !["localhost","127.0.0.1"].includes(parsed.hostname))
     throw Error("Il servizio API deve utilizzare HTTPS.");
   checkApiOrigin();
-  localStorage.setItem("preventivi-demo-api",apiBase);
+  if(!integratedMode)localStorage.setItem("preventivi-demo-api",apiBase);
   if(!apiBase && location.hostname.toLowerCase().endsWith(".github.io"))
     throw Error("Inserire l'indirizzo API demo autorizzata: GitHub Pages ospita solo il frontend statico.");
   await loadCompanies(companyId);
@@ -255,7 +271,7 @@ async function connect(){
 }
 
 // Secure browser bridge: the CRM popup owns its credential; Preventivi never reads it.
-const CRM_PAGE="https://fetonte1960.github.io/sviluppo-pubblico/commesse/Contatti-fastpharma/";
+const CRM_PAGE=integratedMode?location.origin+"/contatti/":"https://fetonte1960.github.io/sviluppo-pubblico/commesse/Contatti-fastpharma/";
 let organizationPopup=null,organizationNonce="";
 function newOrganizationNonce(){
  const bytes=crypto.getRandomValues(new Uint8Array(16));
@@ -409,7 +425,7 @@ function syncQuoteTabs(){
 }
 function updateHeaderQuote(){
   syncQuoteTabs();
-  $("appVersion").textContent="V"+APP_VERSION;
+  $("appVersion").textContent="Front V"+APP_VERSION;
   $("infoVersion").textContent="V"+APP_VERSION;
   $("currentQuoteHeader").textContent=quote
     ? "Preventivo in elaborazione: "+quote.reference+" — "+quote.draft.subject
@@ -1646,7 +1662,7 @@ $("externalList").onclick=e=>guard(async()=>{
   await openQuote(quote.id);
 });
 
-$("appVersion").textContent="V"+APP_VERSION;
+$("appVersion").textContent="Front V"+APP_VERSION;
 $("infoVersion").textContent="V"+APP_VERSION;
 $("infoButton").onclick=()=>$("infoDialog").showModal();
 $("closeInfo").onclick=()=>$("infoDialog").close();
@@ -2071,6 +2087,7 @@ $("import").onclick=()=>guard(async()=>{
   alert("Importazione: "+result.added+" inserite, "+result.skipped+" già presenti, "+
     result.unresolved+" da verificare");
 });
+if(integratedMode){$("integratedMenuLink").hidden=false;document.querySelector(".connection-settings").hidden=true;}
 const onGitHubPages=location.hostname.toLowerCase().endsWith(".github.io");
-$("resetDemo").hidden=onGitHubPages; // Reset is available only for private localhost testing.
+$("resetDemo").hidden=onGitHubPages||integratedMode; // Reset is available only for private localhost testing.
 void startAccess();
