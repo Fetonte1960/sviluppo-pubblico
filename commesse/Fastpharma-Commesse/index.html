@@ -350,7 +350,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 <script>
 (function(){
 'use strict';
-const UI_VERSION='4.21.3';
+const UI_VERSION='4.22.0';
+const integrated=document.documentElement.dataset.integrated==='true';
 const pages=JSON.parse(document.getElementById('screens').textContent);
 // Archivio originale ricevuto: non convertirne le proposte in requisiti approvati.
 const originalClientAnalysis=JSON.parse(document.getElementById('client-analysis-original').textContent);
@@ -365,7 +366,7 @@ function alertDemo(message){toast.textContent=message;toast.style.display='block
 function routeFor(href){if(href==='/')return 'commesse';if(href.startsWith('/fornitori'))return 'fornitori';if(href.startsWith('/fatture'))return 'fatture';if(href.startsWith('/fattura-attiva'))return 'fattura';if(href.startsWith('/commessa'))return 'commessa';return null}
 
 /* Archivio Neon TEST: accesso in lettura a dati sintetici, senza login e senza scrittura. */
-const testApi=location.hostname==='fetonte1960.github.io'
+const testApi=integrated ? '/commesse' : location.hostname==='fetonte1960.github.io'
  ? 'https://fastpharma-commesse-api.onrender.com'
  : '';
 
@@ -425,7 +426,9 @@ async function loadOidcMeta(){
  if(!info.oidcAuthorization.startsWith('https://')||
     !info.oidcToken.startsWith('https://'))
    throw Error('Endpoint FastPharma Access non HTTPS.');
- oidcMeta=info;return info;
+ oidcMeta=info;
+ document.getElementById('commesse-version').textContent='Front V'+UI_VERSION+' · Servizio '+(info.serviceVersion?'V'+info.serviceVersion:'n.d.');
+ return info;
 }
 function base64url(bytes){
  const input=Array.from(bytes,x=>String.fromCharCode(x)).join('');
@@ -433,9 +436,17 @@ function base64url(bytes){
 }
 async function beginOidcLogin(){
  loginButton.disabled=true;
- authFeedback('Apertura autenticazione centralizzata FastPharma…');
+ authFeedback(integrated?'Verifica accesso al gestionale…':'Apertura autenticazione centralizzata FastPharma…');
+ if(integrated)document.getElementById('commesse-auth').hidden=true;
  try{
   const cfg=await loadOidcMeta();
+  if(integrated){
+   if(!window.FastPharmaIntegratedAuth)throw Error('Adattatore Access integrato non disponibile.');
+   authToken=await window.FastPharmaIntegratedAuth.authorize(cfg,'fastpharma-commesse','commesse',location.origin+'/commesse/');
+   if(!authToken)return;
+   await revealAuthenticated();
+   return;
+  }
   const verifier=base64url(crypto.getRandomValues(new Uint8Array(32)));
   const state=base64url(crypto.getRandomValues(new Uint8Array(32)));
   const nonce=base64url(crypto.getRandomValues(new Uint8Array(32)));
@@ -455,6 +466,7 @@ async function beginOidcLogin(){
   uri.searchParams.set('code_challenge_method','S256');
   window.location.assign(uri.toString());
  }catch(error){
+  if(integrated)document.getElementById('commesse-auth').hidden=false;
   authFeedback('Autenticazione non avviata: '+(error.message||'errore di rete'),true);
   loginButton.disabled=false;
  }
@@ -515,6 +527,10 @@ async function completeOidcCallback(){
  if(!res.ok||typeof result.access_token!=='string')
   throw Error('Token FastPharma Access non ricevuto ('+(result.error||'HTTP '+res.status)+').');
  authToken=result.access_token;
+ await revealAuthenticated();
+ return true;
+}
+async function revealAuthenticated(){
  // Il backend Commesse valida firma, issuer, audience, scadenza e scope;
  // nessun dato operativo viene mostrato prima di questo controllo.
  await apiCall('/api/auth/check');
@@ -522,10 +538,10 @@ async function completeOidcCallback(){
  document.getElementById('commesse-app').hidden=false;
  show(['anagrafica','contabilita'].includes(location.hash.slice(1))||pages[location.hash.slice(1)]?location.hash.slice(1):'commesse');
  authFeedback('Sessione FastPharma Access valida. Commesse collegato.');
- return true;
 }
 loginButton.addEventListener('click',()=>{void beginOidcLogin();});
 document.getElementById('commesse-logout').addEventListener('click',()=>{
+ if(integrated){location.assign('/fastpharma-menu');return;}
  authToken='';
  sessionStorage.removeItem(pkceStorageKey);
  document.getElementById('page').replaceChildren();
@@ -536,7 +552,7 @@ document.getElementById('commesse-logout').addEventListener('click',()=>{
 });
 (async()=>{
  try{
-  if(await completeOidcCallback())return;
+  if(!integrated && await completeOidcCallback())return;
   if(new URLSearchParams(location.search).has('error'))return;
   // Apre il login centrale; una sessione Access già valida evita la password.
   await beginOidcLogin();
@@ -2477,7 +2493,7 @@ async function loadTestData(page){
 }
 /* Selettore Organizzazioni ospitato dal backend Contatti e protetto
    dal cookie FastPharma Access. Il CRM completo resta su GitHub Pages. */
-const contattiUrl='https://fetonte1960.github.io/sviluppo-pubblico/commesse/Contatti-fastpharma/';
+const contattiUrl=integrated ? location.origin+'/contatti/' : 'https://fetonte1960.github.io/sviluppo-pubblico/commesse/Contatti-fastpharma/';
 const organizationPickerOrigin=()=>oidcMeta?.oidcIssuer
  ? new URL(oidcMeta.oidcIssuer).origin : '';
 let organizationPicker=null;
@@ -2524,7 +2540,7 @@ function decorateClienteField(page){
   }
  });
  const open=document.createElement('a');
- open.href=contattiUrl;open.target='_blank';open.rel='noopener noreferrer';
+ open.href=contattiUrl;open.target=integrated?'_self':'_blank';open.rel='noopener noreferrer';
  open.className='crm-open-contacts';open.textContent='Apri Contatti';
  actions.append(choose,open);
  input.parentElement.append(actions);
@@ -2819,9 +2835,9 @@ document.getElementById('tab-suppliers').onclick=()=>{if(currentProjectId)goTo('
  document.getElementById('tab-supplier-registry').onclick=()=>goTo('anagrafica');
 document.getElementById('tab-invoices').onclick=()=>{if(currentProjectId)goTo('fatture');};
  document.getElementById('tab-accounting').onclick=()=>goTo('contabilita');
-document.getElementById('commesse-version').textContent='V'+UI_VERSION;
+document.getElementById('commesse-version').textContent='Front V'+UI_VERSION+' · Servizio n.d.';
 syncCommessaTabs('commesse');
-document.getElementById('generalMenu').onclick=()=>{location.assign('menu.html');};
+document.getElementById('generalMenu').onclick=()=>{location.assign(integrated?'/fastpharma-menu':'menu.html');};
 document.getElementById('help').onclick=()=>alertDemo('Gestione Commesse V4.22.0 TEST: Analisi aziendale con AI propone attribuzioni multiple di fatture e movimenti; Elabora Cassetto primanota le applica dopo conferma, senza sovrascritture.  filtro Da attribuire sempre disponibile in entrambe le griglie fatture.  le schede Pagamenti della commessa mostrano incassi e uscite bancarie attribuiti, con totali.  importazione movimenti anche senza saldi iniziali.  Carica con GPT e Carica con Claude usano lo stesso bootstrap contabile.  verifica identità MCP FASTPHARMA prima di depositare.  gli estratti possono censire nuovi conti durante Elabora Cassetto primanota.  seleziona fatture e attribuiscile alla commessa corrente o ad altra commessa.  clicca il numero per consultare il corpo fattura completo.  Fatture Emesse e Fatture ricevute importano XML dal cassetto fiscale senza AI; i fornitori sono aggiornati solo per ricevute.  Movimenti include Banche e saldi con anagrafica e saldo calcolato.  i Pagamenti delle schede 4 e 5 leggono i movimenti attribuiti in Contabilità generale.  seleziona i movimenti e attribuiscili alla commessa corrente.  Contabilità generale offre globalmente Carica con AI ed Elabora Cassetto primanota con feedback sopra le sottoschede. Movimenti contiene soltanto una griglia unica: prima riga con filtri Banca (Tutte le banche), Conto (Tutti i conti), Commessa (Tutte le commesse), Entrate/Uscite (Tutti); seguono tutti i movimenti, senza colonna Estratto, dettaglio documento o paginazione visibile. Codice commessa iniziale Da attribuire; nessuna perdita di dati.  4A Anagrafica fornitori è autonoma da Contatti, sempre accessibile, con modifiche e storico DURC.  la scheda 4 Fornitori ospita preventivi, fatture e pagamenti ai fornitori con analisi Scaramozzino separata. La scheda 5 ospita fatture emesse, incassi del committente e relativa Analisi Scaramozzino. Le prime griglie sono di sola lettura; i moduli storici sono conservati.');
 backButton.addEventListener('click',()=>goTo(parentPage[location.hash.slice(1)]||'commesse'));
 window.addEventListener('hashchange',()=>{if(authToken)show(location.hash.slice(1));});
