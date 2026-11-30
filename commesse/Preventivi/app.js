@@ -778,8 +778,13 @@ async function saveCommessaLink(){
   status(selected?"Preventivo collegato alla commessa.":
     "Collegamento alla commessa rimosso. Il preventivo resta archiviato.");
 }
-async function chooseIssuer(next){
-  if(!companies.some(c=>c.id===next && issuerMode(c)===quoteDirection))return;
+async function chooseIssuer(next, allowHistoric=false){
+  const selectedCompany=companies.find(c=>c.id===next);
+  if(!selectedCompany || (issuerMode(selectedCompany)!==quoteDirection && !allowHistoric))return;
+  // An issuer master can be reclassified later; a historical quotation retains
+  // its captured direction and must remain openable from the archive.
+  if(allowHistoric && !Array.from($("company").options).some(x=>x.value===next))
+    $("company").add(new Option(selectedCompany.details.name+" (storico)",next));
   if(next===companyId && !creatingIssuer && !issuerIsDirty())return;
   if((issuerIsDirty()||recipientIsDirty()) &&
     !confirm("Ci sono modifiche anagrafiche non salvate. Vuoi scartarle?")){
@@ -2004,7 +2009,7 @@ $("quoteList").onclick=e=>{
   const choice=allQuotes.find(x=>x.id===b.dataset.open);
   if(!choice)throw Error("Preventivo non trovato");
   if(choice.companyId!==companyId){
-    await chooseIssuer(choice.companyId);
+    await chooseIssuer(choice.companyId,true);
     if(companyId!==choice.companyId)return; // issuer switch cancelled
   }
   await openQuote(b.dataset.open);
