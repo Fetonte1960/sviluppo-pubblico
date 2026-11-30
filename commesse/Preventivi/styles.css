@@ -376,7 +376,8 @@
   .brand-version small{display:none}
   .header-mode select{min-width:100px;width:100px}
   .header-actions{margin-left:auto}
-  #infoButton{display:none}
+  #infoButton{max-width:32px;min-width:32px;padding:6px 0;font-size:0}
+  #infoButton::before{content:"i";font-size:.86rem;font-weight:700}
   #integratedMenuLink{font-size:.72rem}
 }
 
