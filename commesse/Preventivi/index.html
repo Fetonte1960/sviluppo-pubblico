@@ -1,12 +1,17 @@
 <!doctype html>
 <html lang="it">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Preventivi V1.9.7 — FastPharma Access TEST</title><link rel="stylesheet" href="styles.css?v=1.9.7"></head>
+<title>Preventivi V1.9.9 — FastPharma Access TEST</title><link rel="stylesheet" href="styles.css?v=1.9.9"></head>
 <body>
 <header class="compact-header" hidden>
   <a id="integratedMenuLink" href="/fastpharma-menu" hidden>← Menu generale</a>
-  <strong class="brand-version">Preventivi — <span id="appVersion">Front V1.9.7</span> · <span id="serviceVersion">Servizio: n.d.</span> <small>TEST</small></strong>
-  <span id="currentQuoteHeader">Preventivo in elaborazione: nessuno</span>
+  <strong class="brand-version">Preventivi <small>TEST</small></strong>
+  <label class="header-mode" for="quoteDirection"><span class="sr-only">Modalità preventivi</span>
+    <select id="quoteDirection" aria-label="Modalità preventivi">
+      <option value="emessi" selected>Emessi</option><option value="ricevuti">Ricevuti</option>
+    </select>
+  </label>
+  <span id="currentQuoteHeader" title="Preventivo aperto">Nessuno</span>
   <span class="header-actions">
     <button type="button" id="infoButton" class="button-secondary">Informazioni</button>
     <button type="button" id="exitButton" class="button-secondary">Esci</button>
@@ -14,7 +19,7 @@
 </header>
 <dialog id="infoDialog" class="app-dialog info-dialog">
  <div class="dialog-title"><h2>Preventivi — informazioni</h2><button type="button" id="closeInfo" class="button-secondary">Chiudi</button></div>
- <p><b>Frontend: <span id="infoVersion">V1.9.7</span></b> · <span id="infoServiceVersion">Servizio: n.d.</span></p>
+ <p><b>Frontend: <span id="infoVersion">V1.9.9</span></b> · <span id="infoServiceVersion">Servizio: n.d.</span></p>
  <p id="storageDescription" class="hint">Frontend GitHub Pages, backend .NET su Render. Modalità archivio in verifica.</p>
  <p id="status" aria-live="polite">Connessione non inizializzata</p>
  <details class="connection-settings"><summary>Connessione demo (avanzate)</summary>
@@ -51,11 +56,14 @@
     <h2 class="screen-heading">Generale — nuovo preventivo</h2>
     <div class="general-create-row">
       <button type="button" id="manageIssuer" class="button-secondary issuer-open" title="Apri la gestione emittenti">Gestione emittente <strong id="selectedIssuerName">—</strong></button>
-      <label class="inline-field recipient-choice">Destinatario (Organizzazione Contatti)
+      <label id="crmRecipientWrap" class="inline-field recipient-choice">Destinatario (Organizzazione Contatti)
         <select id="crmOrganization" aria-label="Destinatario selezionato" disabled><option value="">— Carica da Contatti —</option></select>
       </label>
       <button type="button" id="loadFromContacts" class="button-secondary">Carica da Contatti</button>
        <button type="button" id="openContacts" class="button-secondary">Apri Contatti</button>
+      <label id="ownRecipientWrap" class="inline-field recipient-choice" hidden>Destinatario (nostra organizzazione)
+        <select id="ownRecipient" aria-label="Destinatario interno del preventivo ricevuto"></select>
+      </label>
       <label class="inline-field subject-choice">Oggetto del nuovo preventivo
         <input id="newSubject" maxlength="240" placeholder="Oggetto del lavoro">
       </label>
@@ -85,6 +93,12 @@
       </label>
       <input id="applyRecipient" type="checkbox" disabled hidden aria-label="Opzione destinatario precedente disabilitata">
       <button id="generalSave" type="button" disabled>Salva oggetto del preventivo</button>
+      <label for="quoteCommessa">Commessa associata
+        <select id="quoteCommessa" disabled>
+          <option value="">— Da attribuire —</option>
+        </select>
+      </label>
+      <button id="saveQuoteCommessa" type="button" disabled>Salva collegamento commessa</button>
       <p class="hint">Il destinatario collegato non viene cambiato qui: per un altro destinatario crea un nuovo preventivo. Le revisioni esistenti rimangono storiche.</p>
     </details>
     <section class="general-document-actions">
@@ -95,6 +109,15 @@
         <button type="button" id="previewPrices" disabled>Aggiorna prezzi della bozza…</button>
         <button type="button" id="pdf" disabled aria-disabled="true">Stampa ed emetti preventivo</button>
       </div>
+      <section id="receivedPdfPanel" class="received-pdf-panel" hidden>
+        <label for="receivedPdfFile">Preventivo originale ricevuto dal fornitore (PDF, massimo 6 MB)</label>
+        <div class="received-pdf-actions">
+          <input type="file" id="receivedPdfFile" accept="application/pdf,.pdf">
+          <button id="receivedPdfUpload" type="button" disabled>Acquisisci PDF originale</button>
+        </div>
+        <p class="hint">Il PDF originale rimane immutabile. Le voci economiche si registrano separatamente nei capitoli.</p>
+        <div id="receivedPdfList"><p class="hint">Nessun documento originale acquisito.</p></div>
+      </section>
       <div class="general-doc-config">
         <details id="commercialDetails">
           <summary>Condizioni commerciali, IVA e parametri</summary>
@@ -229,6 +252,9 @@
         <h3 id="issuerMode">Anagrafica emittente</h3>
         <p class="hint">I dati dell'emittente, compreso il logo, vengono acquisiti nei nuovi preventivi. Per aggiornare un preventivo già aperto usa l'apposito comando della scheda Generale.</p>
         <form id="issuerForm">
+          <label class="issuer-ownership"><input id="issuerNostraOrganizzazione" type="checkbox" checked>
+            Nostra organizzazione (Sì = preventivi emessi; No = preventivi ricevuti)
+          </label>
           <div class="grid2">
             <label>Ragione sociale / nome emittente *
               <input id="issuerName" maxlength="160" autocomplete="off" required placeholder="Es. Ragione sociale dell'emittente">
@@ -495,5 +521,5 @@
     </div>
   </section>
 </main>
-<script src="app.js?v=1.9.7"></script>
+<script src="app.js?v=1.9.9"></script>
 </body></html>
