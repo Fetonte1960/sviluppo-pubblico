@@ -1,7 +1,7 @@
 "use strict";
 // Demo only. GitHub Pages hosts this static frontend; the authorized API URL is configured explicitly.
 // No Neon credentials, company identity tokens or internal secrets in the frontend.
-const APP_VERSION="1.9.7";
+const APP_VERSION="1.9.9";
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -176,6 +176,8 @@ const selectForCommesse=Boolean(fromCommesse||resumingPicker);
 async function chooseForCommesse(id){
  if(!selectForCommesse||!window.opener||window.opener.closed)return;
  const q=await request('/api/quotes/'+encodeURIComponent(id)+'?companyId='+encodeURIComponent(companyId));
+ if(q.nostraOrganizzazione===false)
+   throw Error("Un preventivo ricevuto non può essere utilizzato come offerta cliente.");
  const t=await request('/api/quotes/'+encodeURIComponent(id)+'/totals?companyId='+encodeURIComponent(companyId));
  const recipient=(q.draft?.recipient?.name||'').trim();
  const subject=String(q.draft?.subject||q.subject||'').trim();
@@ -191,6 +193,53 @@ async function chooseForCommesse(id){
 }
 
 let companies = [], creatingIssuer = false, issuerFormBaseline = "";
+let commesseOptions=[];
+// Context selector: display only the requested type, never rewrite archived offers.
+let quoteDirection = "emessi";
+const issuerMode = c => c?.nostraOrganizzazione === false ? "ricevuti" : "emessi";
+const quoteMode = q => q?.nostraOrganizzazione === false ? "ricevuti" : "emessi";
+function availableIssuers(){return companies.filter(c=>issuerMode(c)===quoteDirection)}
+function updateModeControls(){
+  const incoming=quoteDirection==="ricevuti";
+  $("quoteDirection").value=quoteDirection;
+  $("crmRecipientWrap").hidden=incoming;
+  $("loadFromContacts").hidden=incoming;
+  $("openContacts").hidden=incoming;
+  $("ownRecipientWrap").hidden=!incoming;
+  $("crmLinkStatus").hidden=incoming;
+  // The receiving organization is picked from our existing issuer records.
+  const ours=companies.filter(c=>c.nostraOrganizzazione!==false);
+  const previous=$("ownRecipient").value;
+  $("ownRecipient").innerHTML=ours.map(c=>
+    '<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.details.name)+'</option>').join("");
+  if(ours.some(c=>c.id===previous))$("ownRecipient").value=previous;
+  $("pdf").hidden=incoming;
+  $("printSetupDetails").hidden=incoming;
+  const originalReady=incoming && quote?.nostraOrganizzazione===false;
+  $("receivedPdfPanel").hidden=!originalReady;
+  $("receivedPdfUpload").disabled=!originalReady;
+  $("newQuote").disabled=!companyId || !issuerSelected() ||
+    issuerMode(issuerSelected())!==quoteDirection ||
+    (incoming && !ours.length);
+}
+async function changeQuoteDirection(next){
+  if(next!=="emessi" && next!=="ricevuti")return;
+  if(next===quoteDirection)return;
+  if((quote || creatingIssuer || issuerIsDirty() || recipientIsDirty()) &&
+    !confirm("Cambiare modalità? Le modifiche non salvate al preventivo o alle anagrafiche andranno perse.")){
+    $("quoteDirection").value=quoteDirection;
+    return;
+  }
+  if(quote)clearOpenedQuote();
+  quoteDirection=next;
+  companyId="";
+  selectedCrmOrganization=null;
+  recipientId="";recipients=[];templateId="";chapterTemplates=[];
+  clearCrmPending();
+  await loadCompanies("");
+  await refresh();
+  showStep("general",true);
+}
 let recipients = [], recipientId = "", creatingRecipient = false, recipientFormBaseline = "";
 let chapterTemplates = [], templateId = "", creatingTemplate = false, templateBaseline = "";
 let chapterAttachBusy = false;
@@ -416,7 +465,8 @@ function syncQuoteTabs(){
     $(id).setAttribute("aria-disabled",String(!hasQuote));
   }
   $("issuerApplyToQuote").disabled=!hasQuote||
-    !issuerSelected()?.details?.print;
+    !issuerSelected()?.details?.print || quote?.nostraOrganizzazione===false;
+  updateModeControls();
   document.querySelectorAll(
     "#commercialDetails input,#commercialDetails select,#commercialDetails textarea,"+
     "#printSetupDetails input,#printSetupDetails select,#printSetupDetails textarea"
@@ -425,11 +475,13 @@ function syncQuoteTabs(){
 }
 function updateHeaderQuote(){
   syncQuoteTabs();
-  $("appVersion").textContent="Front V"+APP_VERSION;
   $("infoVersion").textContent="V"+APP_VERSION;
   $("currentQuoteHeader").textContent=quote
-    ? "Preventivo in elaborazione: "+quote.reference+" — "+quote.draft.subject
-    : "Preventivo in elaborazione: nessuno";
+    ? quote.reference+" · "+quote.draft.subject
+    : "Nessun preventivo aperto";
+  $("currentQuoteHeader").title=quote
+    ? quote.reference+" — "+quote.draft.subject
+    : "Nessun preventivo aperto";
 }
 
 const issuerFields = ["issuerName","issuerAddress","issuerTaxId","issuerContact",
@@ -448,6 +500,7 @@ function updateIssuerLogoPreview(){
 }
 function readIssuer(){
   return {name:$("issuerName").value.trim(),address:$("issuerAddress").value.trim(),
+    nostraOrganizzazione:$("issuerNostraOrganizzazione").checked,
     taxId:$("issuerTaxId").value.trim(),contact:$("issuerContact").value.trim(),
     print:{
       footerAddress:$("issuerPrintAddress").value.trim(),
@@ -464,7 +517,7 @@ function displayIssuer(){
   $("chosenIssuer").textContent=current?.details.name||"Nessun emittente";
   $("company").value=companyId;
   $("selectedIssuerName").textContent=current?.details.name||"Seleziona";
-  $("issuerCards").innerHTML=companies.map(c=>
+  $("issuerCards").innerHTML=availableIssuers().map(c=>
     '<button type="button" class="issuer-card '+(c.id===companyId?'active':'')+
     '" data-issuer="'+escapeHtml(c.id)+'"><b>'+escapeHtml(c.details.name)+'</b>'+
     '<span>'+escapeHtml(c.details.address)+'</span></button>').join("");
@@ -476,6 +529,8 @@ function renderIssuerForm(){
   $("issuerAddress").value=d.address||"";
   $("issuerTaxId").value=d.taxId||"";
   $("issuerContact").value=d.contact||"";
+  $("issuerNostraOrganizzazione").checked=issuerSelected()?.nostraOrganizzazione
+    ?? (quoteDirection==="emessi");
   $("issuerPrintAddress").value=d.print?.footerAddress||"";
   $("issuerPrintContact").value=d.print?.footerContact||"";
   issuerLogoData={
@@ -493,14 +548,17 @@ function renderIssuerForm(){
 }
 async function loadCompanies(preferred=companyId){
   companies=await request("/api/demo/companies");
-  $("company").innerHTML=companies.map(c=>
+  const visible=availableIssuers();
+  $("company").innerHTML=visible.map(c=>
     '<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.details.name)+'</option>').join("");
-  companyId=companies.some(c=>c.id===preferred)?preferred:(companies[0]?.id||"");
+  companyId=visible.some(c=>c.id===preferred)?preferred:(visible[0]?.id||"");
   renderIssuerForm();
+  updateModeControls();
 }
 function beginNewIssuer(){
   creatingIssuer=true;
   for(const field of issuerFields)$(field).value="";
+  $("issuerNostraOrganizzazione").checked=quoteDirection==="emessi";
   issuerLogoData={logoJpegBase64:null,logoWidthPx:null,logoHeightPx:null};
   $("issuerLogoFile").value="";
   updateIssuerLogoPreview();
@@ -519,6 +577,8 @@ async function saveIssuer(){
   const company=await request(created?"/api/demo/companies":
     "/api/demo/companies/"+companyId,json(created?"POST":"PUT",details));
   quote=null;
+  // If its classification has been changed, show it in the corresponding mode.
+  quoteDirection=issuerMode(company);
   await loadCompanies(company.id);
   await refresh();
   if(quoteToReopen)await openQuote(quoteToReopen);
@@ -668,6 +728,16 @@ function renderGeneralQuote(){
   $("generalSubject").disabled=!exists;
   $("generalSave").disabled=!exists;
   $("generalSubject").value=exists?quote.draft.subject:"";
+  const linkedId=quote?.commessaId==null?"":String(quote.commessaId);
+  $("quoteCommessa").innerHTML='<option value="">— Da attribuire —</option>'+
+    commesseOptions.map(c=>'<option value="'+escapeHtml(c.id)+'">'+
+      escapeHtml(c.codice+" — "+c.titolo)+'</option>').join("");
+  if(linkedId && !commesseOptions.some(c=>String(c.id)===linkedId))
+    $("quoteCommessa").innerHTML+='<option value="'+escapeHtml(linkedId)+
+      '">Commessa non più disponibile (#'+escapeHtml(linkedId)+')</option>';
+  $("quoteCommessa").value=linkedId;
+  $("quoteCommessa").disabled=!exists;
+  $("saveQuoteCommessa").disabled=!exists;
   $("applyRecipient").disabled=!exists||!recipientId;
   $("applyRecipient").checked=false;
   updateHeaderQuote();
@@ -695,8 +765,21 @@ async function saveGeneral(){
   status("Dati generali della bozza salvati.");
 }
 
+async function saveCommessaLink(){
+  if(!quote)throw Error("Apri un preventivo.");
+  const selected=$("quoteCommessa").value;
+  if(selected && !commesseOptions.some(c=>String(c.id)===selected))
+    throw Error("La commessa indicata non è disponibile nell'archivio.");
+  const quoteId=quote.id;
+  await request("/api/quotes/"+quoteId+"/commessa",json("PUT",{
+    companyId,commessaId:selected?Number(selected):null
+  }));
+  await refresh();await openQuote(quoteId);
+  status(selected?"Preventivo collegato alla commessa.":
+    "Collegamento alla commessa rimosso. Il preventivo resta archiviato.");
+}
 async function chooseIssuer(next){
-  if(!companies.some(c=>c.id===next))return;
+  if(!companies.some(c=>c.id===next && issuerMode(c)===quoteDirection))return;
   if(next===companyId && !creatingIssuer && !issuerIsDirty())return;
   if((issuerIsDirty()||recipientIsDirty()) &&
     !confirm("Ci sono modifiche anagrafiche non salvate. Vuoi scartarle?")){
@@ -1035,12 +1118,35 @@ function showStep(which,force=false){
   return true;
 }
 
+function renderQuoteArchive(){
+  const visible=allQuotes.filter(q=>quoteMode(q)===quoteDirection);
+  $("quoteList").innerHTML=visible.map(q=>
+    '<tr data-quote-row="'+escapeHtml(q.id)+'" aria-selected="'+(quote?.id===q.id)+'">'+
+    '<td><b>'+escapeHtml(q.reference)+'</b></td>'+
+    '<td>'+escapeHtml(q.issuerName||companies.find(c=>c.id===companyId)?.details.name||"—")+'</td>'+
+    '<td>'+escapeHtml(q.recipientName||"—")+
+    (q.recipientOrganizationId?' <span class="muted">CRM</span>':' <span class="muted">MANUALE</span>')+'</td>'+
+    '<td>'+escapeHtml(q.subject)+'</td><td>'+escapeHtml(q.status)+'</td>'+
+    '<td>'+escapeHtml(q.revisions)+'</td>'+
+    '<td><button type="button" data-open="'+escapeHtml(q.id)+'">Apri</button>'+
+    '<button type="button" class="button-danger" data-delete-quote="'+escapeHtml(q.id)+
+    '" disabled aria-disabled="true" title="Cancellazione preventivi disattivata per sicurezza">Cancella (disattivato)</button>'+
+    (selectForCommesse && q.nostraOrganizzazione!==false?'<button type="button" data-pick-commesse="'+escapeHtml(q.id)+'">Usa in Commesse</button>':'')+
+    '</td></tr>').join("")||
+    '<tr><td colspan="7" class="empty">Nessun preventivo disponibile per questo emittente.</td></tr>';
+  $("demoInfo").textContent=allQuotes.filter(q=>quoteMode(q)===quoteDirection).length+
+    " preventivi "+quoteDirection+" · "+(companyId
+      ? (companies.find(c=>c.id===companyId)?.details.name||"—")
+      : "Seleziona un emittente")+
+    (accessMeta?.storage==="postgres"?" · Neon":" · DEMO");
+}
+
 async function refresh(){
+  commesseOptions=await request("/api/commesse-options");
   if(!companyId){
-    catalog=[];prices=[];batches=[];allQuotes=[];recipients=[];chapterTemplates=[];
-    $("quoteList").innerHTML='<tr><td colspan="7" class="empty">Archivio vuoto. Apri Gestione emittente e crea il primo emittente.</td></tr>';
-    $("demoInfo").textContent="Nessun emittente. "+
-      (accessMeta?.storage==="postgres"?"Archivio PostgreSQL Neon attivo.":"Archivio DEMO RAM.");
+    catalog=[];prices=[];batches=[];recipients=[];chapterTemplates=[];
+    allQuotes=await request("/api/quotes/overview");
+    renderQuoteArchive();
     renderGeneralQuote();renderQuoteChapterSummary();
     return;
   }
@@ -1057,24 +1163,9 @@ async function refresh(){
   renderTemplateForm();
   if(!recipients.some(r=>r.id===recipientId))recipientId=recipients[0]?.id||"";
   renderRecipientForm();
-  $("quoteList").innerHTML=allQuotes.map(q=>
-    '<tr data-quote-row="'+escapeHtml(q.id)+'" aria-selected="'+(quote?.id===q.id)+'">'+
-    '<td><b>'+escapeHtml(q.reference)+'</b></td>'+
-    '<td>'+escapeHtml(q.issuerName||companies.find(c=>c.id===companyId)?.details.name||"—")+'</td>'+
-    '<td>'+escapeHtml(q.recipientName||"—")+
-    (q.recipientOrganizationId?' <span class="muted">CRM</span>':' <span class="muted">MANUALE</span>')+'</td>'+
-    '<td>'+escapeHtml(q.subject)+'</td><td>'+escapeHtml(q.status)+'</td>'+
-    '<td>'+escapeHtml(q.revisions)+'</td>'+
-    '<td><button type="button" data-open="'+escapeHtml(q.id)+'">Apri</button>'+
-    '<button type="button" class="button-danger" data-delete-quote="'+escapeHtml(q.id)+
-    '" disabled aria-disabled="true" title="Cancellazione preventivi disattivata per sicurezza">Cancella (disattivato)</button>'+
-    (selectForCommesse?'<button type="button" data-pick-commesse="'+escapeHtml(q.id)+'">Usa in Commesse</button>':'')+
-    '</td></tr>').join("")||
-    '<tr><td colspan="7" class="empty">Nessun preventivo disponibile per questo emittente.</td></tr>';
+  renderQuoteArchive();
   $("batch").innerHTML=batches.map(b=>'<option value="'+escapeHtml(b.batchId)+'">'+escapeHtml(b.sourceProjectId+" / "+b.sourceRevision)+"</option>").join("");
-  $("demoInfo").textContent=allQuotes.length+" preventivi complessivi · "+
-    "Emittente attivo: "+(companies.find(c=>c.id===companyId)?.details.name||"—")+
-    (accessMeta?.storage==="postgres"?" · PostgreSQL Neon":" · DEMO RAM");
+  updateModeControls();
   dossierProject = batches[0]?.sourceProjectId || "farmacia-demo";
   await loadDossier();
   renderCatalog();renderPrices();renderFinancialSettings();
@@ -1481,6 +1572,8 @@ function clearOpenedQuote(){
   if(toolMode==="editLine"){toolMode="line";showTool("line");}
   renderFinancialSettings(); // Clear historic PDF buttons and stale print fields.
   $("printedArchiveList").innerHTML='<p class="hint">Apri un preventivo per vedere le stampe.</p>';
+  $("receivedPdfList").innerHTML='<p class="hint">Nessun originale acquisito.</p>';
+  $("receivedPdfFile").value="";
   renderQuote();renderGeneralQuote();renderQuoteChapterSummary();
   void refreshBimCad();
   showStep("general",true);
@@ -1506,6 +1599,7 @@ async function openQuote(id){
   }
   renderFinancialSettings();renderQuote();renderGeneralQuote();renderQuoteChapterSummary();
   void refreshPrintedArchive();
+  void refreshReceivedPdf();
 }
 let lastPrintRequest=null;
 function printRequestKey(revision){
@@ -1543,6 +1637,53 @@ async function refreshPrintedArchive(){
   }catch(error){
     host.textContent="Impossibile leggere le stampe archiviate: "+error.message;
   }
+}
+async function refreshReceivedPdf(){
+  const host=$("receivedPdfList");
+  if(!quote || quote.nostraOrganizzazione!==false){
+    host.innerHTML='<p class="hint">Nessun preventivo ricevuto aperto.</p>';
+    return;
+  }
+  const ids={quote:quote.id,company:companyId};
+  try {
+    const originals=await request("/api/quotes/"+ids.quote+
+      "/received-pdf?companyId="+ids.company);
+    if(!quote||quote.id!==ids.quote||companyId!==ids.company)return;
+    host.innerHTML=originals.length?originals.map(doc=>
+      '<div class="printed-archive-row"><div><b>'+escapeHtml(doc.fileName)+
+      '</b><div class="hint">'+
+      escapeHtml(new Date(doc.receivedAt).toLocaleString("it-IT"))+
+      ' · Originale ricevuto · '+escapeHtml(doc.lengthBytes)+' byte'+
+      '</div><div class="hint">SHA-256 '+escapeHtml(doc.sha256.slice(0,16))+
+      '…</div></div><button type="button" data-received-download="'+
+      escapeHtml(doc.id)+'" data-received-name="'+escapeHtml(doc.fileName)+
+      '">Apri originale</button></div>').join(""):
+      '<p class="hint">Nessun PDF originale acquisito.</p>';
+  }catch(err){host.textContent="Impossibile consultare i PDF originali: "+err.message;}
+}
+async function uploadReceivedPdf(){
+  if(!quote || quote.nostraOrganizzazione!==false)
+    throw Error("Apri un preventivo ricevuto.");
+  const file=$("receivedPdfFile").files?.[0];
+  if(!file || !/\.pdf$/i.test(file.name) || file.size<50 || file.size>6000000)
+    throw Error("Seleziona un PDF valido di massimo 6 MB.");
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  if(String.fromCharCode(...bytes.subarray(0,5))!=="%PDF-")
+    throw Error("Il file non è un documento PDF.");
+  const segments=[];
+  for(let i=0;i<bytes.length;i+=32768)
+    segments.push(String.fromCharCode(...bytes.subarray(i,i+32768)));
+  const payload={companyId,requestId:crypto.randomUUID(),fileName:file.name,
+    base64:btoa(segments.join(""))};
+  $("receivedPdfUpload").disabled=true;
+  try {
+    const id=quote.id;
+    await request("/api/quotes/"+id+"/received-pdf",json("POST",payload));
+    $("receivedPdfFile").value="";
+    await openQuote(id);
+    await refresh();
+    status("PDF originale del fornitore acquisito e conservato immutabile.");
+  }finally{updateModeControls();}
 }
 async function downloadStoredPdf(id,fileName){
   if(!quote)throw Error("Apri un preventivo.");
@@ -1662,7 +1803,6 @@ $("externalList").onclick=e=>guard(async()=>{
   await openQuote(quote.id);
 });
 
-$("appVersion").textContent="Front V"+APP_VERSION;
 $("infoVersion").textContent="V"+APP_VERSION;
 $("infoButton").onclick=()=>$("infoDialog").showModal();
 $("closeInfo").onclick=()=>$("infoDialog").close();
@@ -1679,6 +1819,7 @@ $("exitButton").onclick=()=>{
  if(organizationPopup&&!organizationPopup.closed)organizationPopup.close();
  accessToken="";
  sessionStorage.removeItem(accessTransactionKey);
+ if(integratedMode){location.assign("/fastpharma-menu");return;}
  showAccess(true);
  $("accessLogin").disabled=false;
  accessFeedback("Sessione Preventivi terminata. FastPharma Access rimane autenticato.");
@@ -1691,6 +1832,7 @@ $("resetDemo").onclick=()=>guard(async()=>{
   await request("/api/demo/reset",json("POST",{}));await connect();
 });
 $("company").onchange=()=>guard(()=>chooseIssuer($("company").value));
+$("quoteDirection").onchange=()=>guard(()=>changeQuoteDirection($("quoteDirection").value));
 $("issuerCards").onclick=e=>{const b=e.target.closest("[data-issuer]");if(b)guard(()=>chooseIssuer(b.dataset.issuer))};
 $("issuerNew").onclick=beginNewIssuer;
 $("issuerCancel").onclick=renderIssuerForm;
@@ -1754,6 +1896,7 @@ $("recipientNew").onclick=()=>guard(async()=>{
 $("recipientCancel").onclick=renderRecipientForm;
 $("recipientForm").onsubmit=e=>{e.preventDefault();guard(saveRecipient)};
 $("generalSave").onclick=()=>guard(saveGeneral);
+$("saveQuoteCommessa").onclick=()=>guard(saveCommessaLink);
 $("quoteChapterSummary").onclick=e=>{
   const button=e.target.closest("[data-save-chapter-total]");
   if(!button||!quote)return;
@@ -1813,22 +1956,30 @@ $("newQuote").onclick=()=>guard(async()=>{
   if(creatingIssuer||issuerIsDirty())
     throw Error("Salva o annulla le modifiche dell'emittente.");
   if(!companyId)throw Error("Seleziona un emittente in Gestione emittenti.");
-  if(!selectedCrmOrganization||$("crmOrganization").value!==selectedCrmOrganization.id)
+  if(issuerMode(issuerSelected())!==quoteDirection)
+    throw Error("L'emittente non appartiene alla modalità selezionata.");
+  if(quoteDirection==="emessi" &&
+     (!selectedCrmOrganization||$("crmOrganization").value!==selectedCrmOrganization.id))
     throw Error("Seleziona un'Organizzazione tramite «Carica da Contatti».");
+  if(quoteDirection==="ricevuti" && !$("ownRecipient").value)
+    throw Error("Registra un'organizzazione nostra per il destinatario.");
   const subject=$("newSubject").value.trim();
   if(!subject)throw Error("Inserire l'oggetto del nuovo preventivo.");
   $("newQuote").disabled=true;
   try{
-    const created=await request("/api/quotes/from-organization",json("POST",{
-      companyId,organization:selectedCrmOrganization,subject
-    }));
+    const incoming=quoteDirection==="ricevuti";
+    const created=await request(incoming
+      ? "/api/quotes/from-internal-organization"
+      : "/api/quotes/from-organization",json("POST",incoming
+        ? {companyId,internalCompanyId:$("ownRecipient").value,subject}
+        : {companyId,organization:selectedCrmOrganization,subject}));
     quote=created;await refresh();await openQuote(created.id);
     $("newSubject").value="";
     showStep("chapters");
     // Il nuovo selettore SSO non può creare note CRM: non trasferiamo cookie
     // né credenziali. Se il CRM legacy è già aperto, manteniamo il flusso
     // storico; altrimenti segnaliamo che la nota va registrata manualmente.
-    if(crmPopup && !crmPopup.closed){
+    if(!incoming && crmPopup && !crmPopup.closed){
       try {
         await recordCrmNote(created);
         status("Preventivo "+created.reference+" creato; nota registrata in Contatti.");
@@ -1836,11 +1987,13 @@ $("newQuote").onclick=()=>guard(async()=>{
         status("Preventivo creato, ma "+noteError.message,true);
         $("crmLinkStatus").textContent="Preventivo creato; nota CRM non confermata. Verifica lo storico Attività in Contatti.";
       }
+    }else if(incoming){
+      status("Preventivo ricevuto "+created.reference+" registrato. Acquisisci il PDF originale.");
     }else{
       status("Preventivo "+created.reference+" creato. Nessuna nota CRM automatica.");
       $("crmLinkStatus").textContent="Preventivo collegato all'Organizzazione. Per annotare l'attività apri Contatti.";
     }
-  }finally{$("newQuote").disabled=false;}
+  }finally{updateModeControls();}
 });
 $("quoteList").onclick=e=>{
  const selected=e.target.closest("[data-pick-commesse]");
@@ -2066,6 +2219,14 @@ $("printSaveSetup").onclick=()=>guard(async()=>{
   status("Impostazioni di stampa salvate sul preventivo.");
 });
 $("pdf").onclick=()=>guard(async()=>{await save();await downloadPdf()});
+$("receivedPdfUpload").onclick=()=>guard(uploadReceivedPdf);
+$("receivedPdfList").onclick=e=>guard(async()=>{
+  const b=e.target.closest("[data-received-download]");
+  if(!b||!quote)return;
+  const blob=await request("/api/received-pdf/"+b.dataset.receivedDownload+
+    "/pdf?companyId="+companyId);
+  savePdfToBrowser(blob,b.dataset.receivedName);
+});
 $("revisions").onclick=e=>{const b=e.target.closest("[data-historic]");if(b)guard(()=>downloadPdf(Number(b.dataset.historic)))};
 $("printedArchiveList").onclick=e=>guard(async()=>{
   const download=e.target.closest("[data-print-download]");
@@ -2088,6 +2249,9 @@ $("import").onclick=()=>guard(async()=>{
     result.unresolved+" da verificare");
 });
 if(integratedMode){$("integratedMenuLink").hidden=false;document.querySelector(".connection-settings").hidden=true;}
+if(integratedMode){
+ $("integratedMenuLink").onclick=e=>{e.preventDefault();if(confirm("Tornare al Menu generale? Le modifiche non salvate non saranno conservate."))location.assign("/fastpharma-menu");};
+}
 const onGitHubPages=location.hostname.toLowerCase().endsWith(".github.io");
 $("resetDemo").hidden=onGitHubPages||integratedMode; // Reset is available only for private localhost testing.
 void startAccess();
