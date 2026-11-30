@@ -350,8 +350,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 <script>
 (function(){
 'use strict';
-const UI_VERSION='4.22.0';
 const integrated=document.documentElement.dataset.integrated==='true';
+const UI_VERSION=integrated?'4.22.3':'4.22.2';
 const pages=JSON.parse(document.getElementById('screens').textContent);
 // Archivio originale ricevuto: non convertirne le proposte in requisiti approvati.
 const originalClientAnalysis=JSON.parse(document.getElementById('client-analysis-original').textContent);
@@ -871,7 +871,7 @@ function makeIdentityForm(){
  };
  const submit=document.createElement('button');submit.type='submit';
  submit.textContent='Salva dati identificativi';
- actions.append(choose,submit);
+ actions.append(choose,makeOpenContactsLink(),submit);
  form.append(grid,crm,immutable,actions);
  customer.addEventListener('input',()=>{
   crmId.value='';
@@ -2491,9 +2491,16 @@ async function loadTestData(page){
   for(const table of main.querySelectorAll('table'))renderRows(table,[]);
  }
 }
-/* Selettore Organizzazioni ospitato dal backend Contatti e protetto
-   dal cookie FastPharma Access. Il CRM completo resta su GitHub Pages. */
+/* Selettore Organizzazioni protetto da FastPharma Access.
+   Il CRM completo si apre separatamente nella stessa modalità del programma. */
 const contattiUrl=integrated ? location.origin+'/contatti/' : 'https://fetonte1960.github.io/sviluppo-pubblico/commesse/Contatti-fastpharma/';
+function makeOpenContactsLink(){
+ const open=document.createElement('a');
+ open.href=contattiUrl;open.target='_blank';open.rel='noopener noreferrer';
+ open.className='crm-open-contacts';open.textContent='Apri Contatti';
+ open.title='Apri Contatti/Clienti in una finestra separata per inserire un nuovo cliente';
+ return open;
+}
 const organizationPickerOrigin=()=>oidcMeta?.oidcIssuer
  ? new URL(oidcMeta.oidcIssuer).origin : '';
 let organizationPicker=null;
@@ -2539,10 +2546,7 @@ function decorateClienteField(page){
    alertDemo('Seleziona la farmacia tramite FastPharma Access, senza aprire il CRM.');
   }
  });
- const open=document.createElement('a');
- open.href=contattiUrl;open.target=integrated?'_self':'_blank';open.rel='noopener noreferrer';
- open.className='crm-open-contacts';open.textContent='Apri Contatti';
- actions.append(choose,open);
+ actions.append(choose,makeOpenContactsLink());
  input.parentElement.append(actions);
  const message=document.createElement('small');
  message.id='crm-client-feedback';message.className='crm-client-feedback';
@@ -2598,7 +2602,7 @@ window.addEventListener('message',event=>{
 
 /* Selezione di preventivi: ricevi solo riferimento e snapshot commerciale;
    i preventivi DEMO sono su backend separato e non su Neon. */
-const preventiviUrl='https://fetonte1960.github.io/sviluppo-pubblico/commesse/Preventivi/';
+const preventiviUrl=integrated ? location.origin+'/preventivi/' : 'https://fetonte1960.github.io/sviluppo-pubblico/commesse/Preventivi/';
 let preventiviPicker=null,preventiviNonce='',preventiviReady=false;
 
 let commessaCreationPending=false;
