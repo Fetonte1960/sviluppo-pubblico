@@ -308,6 +308,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .accounting-filter-label select{max-width:100%;width:100%;min-height:36px;border:1px solid #c2d2df;border-radius:5px;background:white;color:#173b5b;padding:5px;font-size:.82rem}
 .accounting-movements-table td:nth-child(3),.accounting-movements-table td:nth-child(4){white-space:nowrap;font-variant-numeric:tabular-nums}
 .accounting-result[hidden]{display:none!important}
+/* Preventivi attribuiti: independent read-only list within the quote tab. */
+.linked-quotes-section{background:#f5f9fc;border:1px solid #c9dce8;
+  border-radius:7px;margin:16px 0;padding:12px;overflow-x:auto}
+.linked-quotes-section h2{font-size:1rem;margin:2px 0 10px}
+.linked-quotes-table{width:100%;border-collapse:collapse;min-width:690px}
+.linked-quotes-table th,.linked-quotes-table td{
+  padding:7px;border-bottom:1px solid #dce6ed;text-align:left;font-size:.82rem}
 </style></head><body>
 
 <div id="commesse-auth">
@@ -351,7 +358,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 (function(){
 'use strict';
 const integrated=document.documentElement.dataset.integrated==='true';
-const UI_VERSION=integrated?'4.22.3':'4.22.2';
+const UI_VERSION=integrated?'4.22.4':'4.22.3';
 const pages=JSON.parse(document.getElementById('screens').textContent);
 // Archivio originale ricevuto: non convertirne le proposte in requisiti approvati.
 const originalClientAnalysis=JSON.parse(document.getElementById('client-analysis-original').textContent);
@@ -2148,7 +2155,10 @@ function buildQuoteTab(){
 async function readQuoteTab(requestSerial){
  const panel=view.querySelector('#snapshot-content');if(!panel)return;
  try{
-  const rows=await readList('/api/commesse/'+currentProjectId);
+  const [rows,linked]=await Promise.all([
+    readList('/api/commesse/'+currentProjectId),
+    readList('/api/commesse/'+currentProjectId+'/preventivi-linked')
+  ]);
   if(requestSerial!==renderSerial||!panel.isConnected)return;
   const project=rows[0];if(!project)throw Error('Commessa non disponibile');
   panel.replaceChildren();
@@ -2159,6 +2169,40 @@ async function readQuoteTab(requestSerial){
   quoteText(heading,'Commessa',project.codice);
   quoteText(heading,'Preventivo',project.preventivoRiferimento);
   quoteText(heading,'Cliente',project.cliente);panel.append(heading);
+  const associated=document.createElement('section');
+  associated.className='linked-quotes-section';
+  const associatedTitle=document.createElement('h2');
+  associatedTitle.textContent='Preventivi attribuiti alla commessa';
+  associated.append(associatedTitle);
+  if(!Array.isArray(linked)||linked.length===0){
+    const empty=document.createElement('p');empty.className='snapshot-note';
+    empty.textContent='Nessun preventivo attribuito tramite il collegamento Commessa in Preventivi.';
+    associated.append(empty);
+  }else{
+    const table=document.createElement('table');table.className='linked-quotes-table';
+    const thead=document.createElement('thead'),headRow=document.createElement('tr');
+    for(const label of ['Numero','Tipo','Emittente','Destinatario','Oggetto','Stato']){
+      const cell=document.createElement('th');cell.textContent=label;headRow.append(cell);
+    }
+    thead.append(headRow);table.append(thead);
+    const body=document.createElement('tbody');
+    for(const item of linked){
+      const row=document.createElement('tr');
+      for(const value of [
+        item.riferimento||'—',
+        item.nostraOrganizzazione===false?'Ricevuto':'Emesso',
+        item.emittente||'—',item.destinatario||'—',
+        item.oggetto||'—',item.stato||'—']){
+        const td=document.createElement('td');td.textContent=String(value);row.append(td);
+      }
+      body.append(row);
+    }
+    table.append(body);associated.append(table);
+    const foot=document.createElement('p');foot.className='snapshot-note';
+    foot.textContent='I documenti originali e le revisioni si consultano nel modulo Preventivi, con accesso dedicato.';
+    associated.append(foot);
+  }
+  panel.append(associated);
   let snap;
   try{snap=typeof project.preventivoSnapshot==='string'
    ?JSON.parse(project.preventivoSnapshot):project.preventivoSnapshot;}catch{snap=null;}
