@@ -1,4 +1,4 @@
-# Contabilità generale — bootstrap AI universale per la Prima Nota (V1.16)
+# Contabilità generale — bootstrap AI universale per la Prima Nota (V1.17)
 
 ## Importazione diretta fatture fiscali (V4.18.0)
 
@@ -22,7 +22,7 @@ In Contabilità generale, **Carica con GPT** e **Carica con Claude** aprono risp
 
 ## Saldi facoltativi (V4.21.0)
 
-Il JSON schema 1.2 non cambia. Il backend crea il conto anche con data e saldo iniziale null e importa i movimenti validi. I saldi eventualmente documentati vengono conservati senza sovrascrivere quelli dei conti esistenti. Banche e saldi consente di inserire o correggere data e saldo iniziale in seguito: il saldo attuale si ricalcola quando entrambi sono noti, altrimenti mostra Non determinabile. Il totale generale non è determinabile se almeno un conto non ha un saldo noto; l'eventuale subtotale noto è indicato separatamente. I controlli su identità, date, importi, quadratura quando entrambi i saldi sono disponibili e duplicati restano attivi. Le note non acquisite per mancanza di saldi possono essere elaborate nuovamente senza nuovo deposito.
+Il JSON schema 1.2 non cambia. Il backend crea il conto anche con data e saldo iniziale null e importa i movimenti validi. I saldi eventualmente documentati vengono conservati senza sovrascrivere quelli dei conti esistenti. Banche e saldi consente di inserire o correggere data e saldo iniziale in seguito: il saldo attuale si ricalcola quando entrambi sono noti, altrimenti mostra Non determinabile. Il totale generale non è determinabile se almeno un conto bancario reale non ha un saldo noto (escluso il conto virtuale Movimenti unificati); l'eventuale subtotale noto è indicato separatamente. I controlli su identità, date, importi, quadratura quando entrambi i saldi sono disponibili e duplicati restano attivi. Le note non acquisite per mancanza di saldi possono essere elaborate nuovamente senza nuovo deposito.
 
 ## Movimenti attribuiti nelle schede di commessa (V4.21.1)
 
@@ -31,6 +31,10 @@ Dopo aver attribuito i movimenti in Contabilità generale, aprire la commessa in
 ## Filtro fatture Da attribuire (V4.21.3)
 
 In Fatture Emesse e Fatture ricevute il filtro Commessa offre sempre la voce **Da attribuire**, anche quando nessuna fattura è ancora da attribuire. Selezionarla per vedere soltanto i documenti con codice interno `Da attribuire`; dopo l'assegnazione dell'ultimo documento il filtro resta selezionato e la griglia è vuota. Nessuna modifica agli archivi o alla procedura di attribuzione.
+
+## Movimenti manuali e fattura corrente (V4.24)
+
+V4.24.0 autonomo / V4.24.1 integrato: Movimenti dispone di Nuovo movimento, Modifica ed Elimina previa conferma, indipendentemente da AI. Nuovo propone banca virtuale Movimenti unificati (conto MANUALE), commessa attiva oppure Da attribuire, fattura corrente oppure nessuna; tutti modificabili. La fattura corrente si sceglie in Movimenti o con Imposta fattura corrente nelle due griglie Fatture. È una selezione di sessione, non un filtro né un pagamento automatico. Il movimento conserva fattura_id nullable riferito a contabilita_fatture.id, più movimenti possono riferirsi alla stessa fattura. La banca virtuale non rappresenta liquidità reale, è esclusa dai saldi bancari e dal bootstrap/import estratti. Modifica e cancellazione logica preservano documento di origine, chiavi dedup e primo stato precedente. Per ogni analisi/attribuzione considerare SOLO prima_nota_movimenti.annullato_il IS NULL; per il conto usare COALESCE(conto_operativo_id,documenti.conto_id) con fallback storico banca/riferimento del documento. Non conteggiare movimenti annullati né sommare manuali e importati che si riferiscono alla medesima operazione: non esiste ancora riconciliazione automatica fra registrazione manuale e successivo estratto. Non modificare la fattura associata, né dedurre che sia saldata; segno e importo sono registrazioni dell'operatore. AI resta READ_ONLY o deposito autorizzato; non effettua CRUD diretto.
 
 ## Ambito e privilegi
 

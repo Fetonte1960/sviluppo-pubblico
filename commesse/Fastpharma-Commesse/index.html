@@ -358,7 +358,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 (function(){
 'use strict';
 const integrated=document.documentElement.dataset.integrated==='true';
-const UI_VERSION=integrated?'4.23.1':'4.23.0';
+const UI_VERSION=integrated?'4.24.1':'4.24.0';
 const pages=JSON.parse(document.getElementById('screens').textContent);
 // Archivio originale ricevuto: non convertirne le proposte in requisiti approvati.
 const originalClientAnalysis=JSON.parse(document.getElementById('client-analysis-original').textContent);
@@ -1144,7 +1144,10 @@ let accountingLoadVersion=0;
 let activeMovementSubtab='movimenti';
 let bankLoadVersion=0;
 let accountingAssigning=false;
-const accountingMaskAccount=account=>'••••'+String(account||'').slice(-4);
+let accountingCurrentInvoiceId='';
+let accountingCurrentInvoiceCaption='';
+let accountingMovementEditor=null;
+const accountingMaskAccount=account=>account==='MANUALE'?'MANUALE':'••••'+String(account||'').slice(-4);
 const accountingMoney=x=>{
  if(x===null||x===undefined||x==='')return '—';
  const value=Number(x);return Number.isFinite(value)
@@ -1247,7 +1250,7 @@ function accountingRenderMovements(target,items,message){
   },2),
   accountingFilterCell('Entrate/Uscite',directionOptions,accountingDirection,value=>{
    accountingDirection=value;reload();
-  },2)
+  },4)
  );
  const columnRow=document.createElement('tr');
  const allCell=document.createElement('th');
@@ -1283,19 +1286,21 @@ function accountingRenderMovements(target,items,message){
  }
  assign.addEventListener('click',()=>assignTo(currentProjectId,currentProjectCaption));
  assignOther.addEventListener('click',()=>{const p=accountingAssignmentProjects.find(p=>String(p.id)===destination.value);if(p)void assignTo(Number(p.id),p.codice+' — '+p.titolo);});
- const actionCell=document.createElement('th');actionCell.colSpan=8;
+ const actionCell=document.createElement('th');actionCell.colSpan=10;
  const commands=document.createElement('div');commands.style.cssText='display:flex;flex-wrap:nowrap;align-items:center;gap:8px;overflow-x:auto;white-space:nowrap';
  for(const b of [assign,assignOther])b.style.flexShrink='0';
  destination.style.cssText='min-width:220px;max-width:440px;flex:1 0 220px';
- commands.append(assign,assignOther,destination);actionCell.append(commands);
+ const create=document.createElement('button');create.type='button';create.textContent='+ Nuovo movimento';create.disabled=!!message||accountingAssigning;create.onclick=()=>void openAccountingMovementEditor(null);
+ const selectInvoice=document.createElement('button');selectInvoice.type='button';selectInvoice.textContent='Fattura corrente: '+(accountingCurrentInvoiceCaption||'nessuna');selectInvoice.disabled=!!message;selectInvoice.onclick=()=>void openAccountingInvoicePicker();
+ commands.append(create,selectInvoice,assign,assignOther,destination);actionCell.append(commands);
  const actionRow=document.createElement('tr');actionRow.append(actionCell);
- for(const label of ['Data','Descrizione','Entrate','Uscite','Banca','Conto','Codice commessa']){
+ for(const label of ['Data','Descrizione','Entrate','Uscite','Banca','Conto','Codice commessa','Fattura','Azioni']){
   const th=document.createElement('th');th.textContent=label;columnRow.append(th);
  }
  thead.append(actionRow,filterRow,columnRow);table.append(thead);
  const body=document.createElement('tbody');
  if(!items.length){
-  const tr=document.createElement('tr'),cell=document.createElement('td');cell.colSpan=8;
+  const tr=document.createElement('tr'),cell=document.createElement('td');cell.colSpan=10;
   cell.textContent=message||'Nessun movimento per i filtri selezionati.';
   tr.append(cell);body.append(tr);
  }else{
@@ -1304,18 +1309,124 @@ function accountingRenderMovements(target,items,message){
    const values=[accountingDate(item.dataOperazione),item.descrizione,
     amount>0?accountingMoney(amount):'—',
     amount<0?accountingMoney(-amount):'—',
-    item.banca,accountingMaskAccount(item.riferimentoConto),item.codiceCommessa];
+    item.banca,accountingMaskAccount(item.riferimentoConto),item.codiceCommessa,item.fatturaId?(item.fatturaDirezione==='ricevute'?'Ricevuta ':'Emessa ')+item.fatturaNumero+' · '+(item.fatturaControparte||''):'—'];
    const tr=document.createElement('tr');
    const selectionCell=document.createElement('td');const check=document.createElement('input');check.type='checkbox';check.value=String(item.id);check.setAttribute('aria-label','Seleziona movimento '+item.id);check.disabled=accountingAssigning||!!message;check.addEventListener('change',sync);checks.push(check);selectionCell.append(check);tr.append(selectionCell);
    for(const value of values){
     const cell=document.createElement('td');
     cell.textContent=value===null||value===undefined?'—':String(value);tr.append(cell);
    }
-   body.append(tr);
+   const action=document.createElement('td');action.style.whiteSpace='nowrap';
+   const edit=document.createElement('button');edit.type='button';edit.textContent='Modifica';edit.disabled=!!message;edit.onclick=()=>void openAccountingMovementEditor(item);
+   const del=document.createElement('button');del.type='button';del.textContent='Elimina';del.className='danger';del.disabled=!!message;del.onclick=()=>void deleteAccountingMovement(item,del);
+   action.append(edit,del);tr.append(action);body.append(tr);
   }
  }
  table.append(body);holder.append(table);target.append(holder);sync();
 }
+// Fattura corrente è una selezione di sessione, distinta dai filtri.
+const movementApi='/api/v4/contabilita/prima-nota/movimenti';
+const invoiceCaption=r=>(r.direzione==='ricevute'?'Ricevuta · ':'Emessa · ')+r.numero+' · '+accountingDate(r.data)+' · '+(r.direzione==='ricevute'?r.emittente:r.destinatario);
+async function movementInvoices(){
+ const responses=await Promise.all(['emesse','ricevute'].map(async dir=>(await readList('/api/v4/contabilita/fatture/'+dir)).map(r=>({...r,direzione:dir}))));
+ return responses.flat();
+}
+function selectCurrentInvoice(row){
+ accountingCurrentInvoiceId=row?String(row.id):'';
+ accountingCurrentInvoiceCaption=row?invoiceCaption(row):'';
+}
+function movementDialog(title){
+ if(accountingMovementEditor){accountingMovementEditor.close();accountingMovementEditor.remove();}
+ const dialog=document.createElement('dialog');dialog.style.cssText='max-width:min(750px,95vw);width:100%;padding:20px;border:1px solid #b5c6d3;border-radius:10px';
+ const h=document.createElement('h2');h.textContent=title;
+ const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Chiudi';
+ cancel.onclick=()=>{if(dialog.dataset.saving!=='true')dialog.close();};
+ dialog.addEventListener('cancel',e=>{if(dialog.dataset.saving==='true')e.preventDefault();});
+ dialog.append(h,cancel);document.body.append(dialog);accountingMovementEditor=dialog;
+ dialog.addEventListener('close',()=>{if(accountingMovementEditor===dialog)accountingMovementEditor=null;dialog.remove();},{once:true});
+ dialog.showModal();return dialog;
+}
+function movementInvoiceSelect(rows,selected){
+ const select=document.createElement('select');select.name='fatturaId';
+ accountingOption(select,'','Nessuna fattura');
+ for(const r of rows)accountingOption(select,String(r.id),invoiceCaption(r));
+ if(selected&&!rows.some(r=>String(r.id)===String(selected)))accountingOption(select,String(selected),'Fattura #'+selected+' (non in elenco)');
+ select.value=String(selected||'');return select;
+}
+async function openAccountingInvoicePicker(){
+ const dialog=movementDialog('Fattura corrente');
+ const status=document.createElement('p');status.textContent='Caricamento fatture…';dialog.append(status);
+ try{
+  const rows=await movementInvoices();if(!dialog.isConnected)return;
+  status.textContent='Scegli una fattura emessa o ricevuta, oppure nessuna.';
+  const select=movementInvoiceSelect(rows,accountingCurrentInvoiceId);
+  select.style.maxWidth='100%';
+  const save=document.createElement('button');save.type='button';save.textContent='Imposta fattura corrente';
+  save.onclick=()=>{selectCurrentInvoice(rows.find(r=>String(r.id)===select.value)||null);dialog.close();void accountingLoadRows();};
+  dialog.append(select,save);
+ }catch(e){if(dialog.isConnected)status.textContent=e.message;}
+}
+async function openAccountingMovementEditor(item){
+ const dialog=movementDialog(item?'Modifica movimento #'+item.id:'Nuovo movimento');
+ const status=document.createElement('p');status.setAttribute('role','status');status.textContent='Caricamento conti e fatture…';dialog.append(status);
+ try{
+  const [accounts,invoices,projects]=await Promise.all([readList('/api/v4/contabilita/banche'),movementInvoices(),readList('/api/commesse')]);
+  if(!dialog.isConnected)return;
+  const form=document.createElement('form');form.className='registry-edit-grid';form.style.marginTop='12px';
+  const field=(label,control)=>{const l=document.createElement('label');l.textContent=label;l.append(control);form.append(l);return control;};
+  const input=(name,type,value)=>{const n=document.createElement('input');n.name=name;n.type=type;n.value=value??'';return n;};
+  const now=new Date(),today=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+  const date=field('Data operazione',input('dataOperazione','date',item?accountingDate(item.dataOperazione):today));date.required=true;
+  const valDate=field('Data valuta (facoltativa)',input('dataValuta','date',item?.dataValuta?accountingDate(item.dataValuta):''));
+  const description=document.createElement('textarea');description.name='descrizione';description.value=item?.descrizione||'';description.required=true;description.maxLength=600;description.rows=2;field('Descrizione',description);
+  const direction=document.createElement('select');accountingOption(direction,'1','Entrata');accountingOption(direction,'-1','Uscita');
+  const chosenInvoice=String(item?item.fatturaId||'':accountingCurrentInvoiceId);
+  const initialInvoice=invoices.find(r=>String(r.id)===chosenInvoice);
+  direction.value=item?(Number(item.importo)<0?'-1':'1'):(initialInvoice?.direzione==='ricevute'?'-1':'1');
+  field('Entrata / Uscita',direction);
+  const amount=field('Importo EUR',input('importo','number',item?Math.abs(Number(item.importo)):''));amount.required=true;amount.min='0.01';amount.step='0.01';
+  const account=document.createElement('select');account.name='contoId';account.required=!item;
+  if(item&&!item.contoId)accountingOption(account,'','Mantieni conto storico · '+item.banca+' · '+accountingMaskAccount(item.riferimentoConto));
+  else accountingOption(account,'','Seleziona banca / conto');
+  for(const a of accounts)accountingOption(account,String(a.id),a.banca+' · '+accountingMaskAccount(a.riferimentoConto));
+  const virtual=accounts.find(a=>a.banca==='Movimenti unificati'&&a.riferimentoConto==='MANUALE');
+  account.value=item?String(item.contoId||''):String(virtual?.id||'');field('Banca / conto',account);
+  const project=document.createElement('select');accountingOption(project,'Da attribuire','Da attribuire');
+  for(const p of projects)accountingOption(project,p.codice,p.codice+' — '+p.titolo);
+  const active=projects.find(p=>Number(p.id)===currentProjectId);
+  const code=item?item.codiceCommessa:(active?.codice||'Da attribuire');
+  if(code&&!Array.from(project.options).some(o=>o.value===code))accountingOption(project,code,code+' (storico)');
+  project.value=code||'Da attribuire';field('Commessa',project);
+  const invoice=movementInvoiceSelect(invoices,chosenInvoice);field('Fattura (facoltativa)',invoice);
+  invoice.onchange=()=>{if(!item){const chosen=invoices.find(r=>String(r.id)===invoice.value);if(chosen)direction.value=chosen.direzione==='ricevute'?'-1':'1';}};
+  const reference=field('Riferimento bancario (facoltativo)',input('riferimentoBancario','text',item?.riferimentoBancario||''));reference.maxLength=180;
+  const submit=document.createElement('button');submit.type='submit';submit.textContent='Salva movimento';form.append(submit);
+  const requestId=crypto.randomUUID();
+  form.onsubmit=async event=>{
+   event.preventDefault();if(submit.disabled)return;
+   submit.disabled=true;dialog.dataset.saving='true';status.textContent='Salvataggio in corso…';
+   try{
+    if(item&&item.contoId&&!account.value)throw Error('Seleziona il conto del movimento.');
+    const payload={dataOperazione:date.value,dataValuta:valDate.value||null,descrizione:description.value,importo:Number(amount.value)*Number(direction.value),contoId:account.value?Number(account.value):null,codiceCommessa:project.value,fatturaId:invoice.value?Number(invoice.value):null,riferimentoBancario:reference.value||null,versione:item?.versione??null,richiestaId:requestId};
+    const response=await apiCall(movementApi+(item?'/'+item.id:''),{method:item?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const result=await response.json();if(!result.saved)throw Error('Salvataggio non confermato.');
+    dialog.close();await accountingLoadRows(true);alertDemo('Movimento salvato · ID '+result.id);
+   }catch(e){if(e.status===401){dialog.close();return;}status.textContent='Salvataggio non confermato: '+e.message;submit.disabled=false;dialog.dataset.saving='false';}
+  };
+  status.textContent=item?'Le correzioni non modificano il documento bancario di origine.':'Proposti Movimenti unificati, commessa attiva e fattura corrente; tutti i campi sono modificabili.';
+  dialog.append(form);
+ }catch(e){if(dialog.isConnected)status.textContent='Inserimento/modifica non disponibile: '+e.message;}
+}
+async function deleteAccountingMovement(item,button){
+ if(!confirm('Eliminare il movimento #'+item.id+'? Verrà escluso dai movimenti e dai saldi; resta una traccia tecnica per impedire duplicazioni da importazione.'))return;
+ button.disabled=true;
+ try{
+  const response=await apiCall(movementApi+'/'+item.id+'?versione='+encodeURIComponent(item.versione),{method:'DELETE',headers:{'X-Confirm-Delete':'true'}});
+  const result=await response.json();if(!result.deleted)throw Error('Cancellazione non confermata.');
+  await accountingLoadRows(true);alertDemo('Movimento eliminato.');
+ }catch(e){alertDemo('Cancellazione non riuscita: '+e.message);button.disabled=false;}
+}
+
 async function accountingLoadRows(refreshCatalog=false){
  const pane=view.querySelector('[data-accounting-pane="movimenti"]');
  if(!pane||pane.hidden||activeMovementSubtab!=='movimenti')return;
@@ -1407,11 +1518,12 @@ async function loadBankAccounts(){
   const missing=catalog.filter(c=>!rows.some(r=>r.banca===c.banca&&r.riferimentoConto===c.riferimentoConto));
 
   const displayRows=[...rows,...missing];
-  const grid=accountingGrid(['Banca','Conto','Data saldo iniziale','Saldo iniziale','Saldo attuale','Azioni'],displayRows,r=>[r.banca,r.riferimentoConto,r.id?accountingDate(r.dataIniziale):'Da configurare',accountingMoney(r.saldoIniziale),r.saldoAttuale==null?'Non determinabile':accountingMoney(r.saldoAttuale),'']);
+  const virtual=r=>r.banca==='Movimenti unificati'&&r.riferimentoConto==='MANUALE';
+  const grid=accountingGrid(['Banca','Conto','Data saldo iniziale','Saldo iniziale','Saldo attuale','Azioni'],displayRows,r=>[r.banca,r.riferimentoConto,r.id?accountingDate(r.dataIniziale):'Da configurare',accountingMoney(r.saldoIniziale),virtual(r)?'Virtuale (non bancario)':r.saldoAttuale==null?'Non determinabile':accountingMoney(r.saldoAttuale),'']);
   const trs=grid.querySelectorAll('tbody tr');
-  displayRows.forEach((r,i)=>{const td=trs[i].lastElementChild;td.append(button('Modifica',()=>edit(r)));const del=button('Cancella',async()=>{if(!window.confirm('Cancellare solo l’anagrafica di questo conto? I movimenti non saranno cancellati.'))return;try{await apiCall('/api/v4/contabilita/banche/'+r.id,{method:'DELETE'});accountingCatalog=null;await loadBankAccounts();}catch(e){window.alert(e.message);}});del.disabled=!r.id;td.append(del);});
+  displayRows.forEach((r,i)=>{const td=trs[i].lastElementChild;if(virtual(r)){td.textContent='Riservato ai movimenti manuali';return;}td.append(button('Modifica',()=>edit(r)));const del=button('Cancella',async()=>{if(!window.confirm('Cancellare solo l’anagrafica di questo conto? I movimenti non saranno cancellati.'))return;try{await apiCall('/api/v4/contabilita/banche/'+r.id,{method:'DELETE'});accountingCatalog=null;await loadBankAccounts();}catch(e){window.alert(e.message);}});del.disabled=!r.id;td.append(del);});
   target.append(grid);
-  const total=document.createElement('p');const known=rows.filter(r=>r.saldoAttuale!=null);const unknown=rows.length-known.length+missing.length;total.textContent='Totale saldi: '+(unknown?'Non determinabile':known.length?accountingMoney(known.reduce((sum,r)=>sum+Number(r.saldoAttuale),0)):'—')+(unknown?' · Conti senza saldo determinabile: '+unknown+(known.length?' · Subtotale conti con saldo noto: '+accountingMoney(known.reduce((sum,r)=>sum+Number(r.saldoAttuale),0)):''):'');target.append(total);
+  const total=document.createElement('p');const real=rows.filter(r=>!virtual(r));const known=real.filter(r=>r.saldoAttuale!=null);const unknown=real.length-known.length+missing.filter(r=>!virtual(r)).length;total.textContent='Totale saldi: '+(unknown?'Non determinabile':known.length?accountingMoney(known.reduce((sum,r)=>sum+Number(r.saldoAttuale),0)):'—')+(unknown?' · Conti senza saldo determinabile: '+unknown+(known.length?' · Subtotale conti con saldo noto: '+accountingMoney(known.reduce((sum,r)=>sum+Number(r.saldoAttuale),0)):''):'');target.append(total);
  }catch(error){if(version===bankLoadVersion&&target.isConnected)target.textContent='Anagrafica conti non disponibile: '+error.message;}
 }
 // Dettaglio fiscale in sola lettura dall'XML originale, senza reinterpretazioni AI.
@@ -1545,7 +1657,8 @@ function buildFiscalInvoices(section,entry){
     a.href=url;a.download='fattura-'+row.id+'.xml';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
    }catch(e){window.alert(e.message);}finally{b.disabled=false;}});
    const open=document.createElement('button');open.type='button';open.textContent=String(row.numero)+' · Corpo fattura';open.title='Visualizza le righe e tutti i dati del documento';open.onclick=()=>void openDetail(row);tr.children[2].replaceChildren(open);
-   tr.lastElementChild.append(b);
+   const current=document.createElement('button');current.type='button';current.textContent=accountingCurrentInvoiceId===String(row.id)?'Fattura corrente ✓':'Imposta fattura corrente';current.onclick=()=>{selectCurrentInvoice({...row,direzione:entry.id});renderRows();};
+   tr.lastElementChild.append(b,current);
   });
   if(!visible.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=10;td.textContent=message||(rows.length?'Nessuna fattura per la commessa selezionata.':'Nessuna fattura importata.');tr.append(td);table.querySelector('tbody').append(tr);}
   grid.append(table);sync();
@@ -1612,7 +1725,7 @@ function buildGeneralAccounting(){
  const main=document.createElement('main');main.className='accounting-screen';
  const title=document.createElement('h1');title.textContent='6 · Contabilità generale';
  const note=document.createElement('p');note.className='accounting-explanation';
- note.textContent='Archivio contabile generale indipendente dalla commessa. Importa fatture XML dal cassetto fiscale nelle rispettive schede; per estratti bancari usa il cassetto MCP. I nuovi documenti sono inizialmente «Da attribuire».';
+ note.textContent='Archivio contabile generale indipendente dalla commessa. Importa fatture XML dal cassetto fiscale nelle rispettive schede; per estratti bancari usa il cassetto MCP. I documenti importati sono inizialmente «Da attribuire». I movimenti manuali propongono la commessa attiva e la fattura corrente.';
  const actions=document.createElement('div');actions.className='accounting-actions';
  function makeAccountingAiButton(provider){
   const button=document.createElement('button');button.type='button';
