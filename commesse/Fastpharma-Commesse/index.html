@@ -358,7 +358,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 (function(){
 'use strict';
 const integrated=document.documentElement.dataset.integrated==='true';
-const UI_VERSION=integrated?'4.24.5':'4.24.4';
+const UI_VERSION=integrated?'4.24.7':'4.24.6';
 const pages=JSON.parse(document.getElementById('screens').textContent);
 // Archivio originale ricevuto: non convertirne le proposte in requisiti approvati.
 const originalClientAnalysis=JSON.parse(document.getElementById('client-analysis-original').textContent);
@@ -1255,7 +1255,8 @@ function accountingRenderMovements(target,items,message){
  const columnRow=document.createElement('tr');
  const allCell=document.createElement('th');
  const all=document.createElement('input');all.type='checkbox';all.setAttribute('aria-label','Seleziona tutti i movimenti visualizzati');allCell.append(all);columnRow.append(allCell);
- const checks=[];
+ const checks=[],rowActions=[];
+ const removeSelected=document.createElement('button');removeSelected.type='button';removeSelected.textContent='Cancella selezionati';removeSelected.className='danger';removeSelected.style.flexShrink='0';
  const assign=document.createElement('button');assign.type='button';assign.textContent='Attribuisci alla commessa selezionata';
  const assignOther=document.createElement('button');assignOther.type='button';assignOther.textContent='Attribuisci ad una commessa';
  const destination=document.createElement('select');destination.setAttribute('aria-label','Commessa di destinazione');
@@ -1268,6 +1269,9 @@ function accountingRenderMovements(target,items,message){
   all.checked=checks.length>0&&n===checks.length;all.indeterminate=n>0&&n<checks.length;
   all.disabled=!checks.length||busy;assign.disabled=busy||!currentProjectId||!n;
   assignOther.disabled=busy||!destination.value||!n;
+  removeSelected.disabled=busy||!n;
+  create.disabled=busy;selectInvoice.disabled=busy;
+  for(const button of rowActions)button.disabled=busy;
   destination.disabled=busy||!accountingAssignmentProjects.length;
  };
  all.addEventListener('change',()=>{for(const check of checks)check.checked=all.checked;sync();});
@@ -1295,7 +1299,19 @@ function accountingRenderMovements(target,items,message){
  destination.style.cssText='min-width:220px;max-width:440px;flex:1 0 220px';
  const create=document.createElement('button');create.type='button';create.textContent='+ Nuovo movimento';create.disabled=!!message||accountingAssigning;create.onclick=()=>void openAccountingMovementEditor(null);
  const selectInvoice=document.createElement('button');selectInvoice.type='button';selectInvoice.textContent='Fattura corrente: '+(accountingCurrentInvoiceCaption||'nessuna');selectInvoice.title='Se selezionata, i comandi Attribuisci collegano anche la fattura ai movimenti compatibili.';selectInvoice.disabled=!!message;selectInvoice.onclick=()=>void openAccountingInvoicePicker();
- commands.append(create,selectInvoice,assign,assignOther,destination);actionCell.append(commands);
+ removeSelected.onclick=async()=>{
+  const selected=checks.filter(c=>c.checked).map(c=>({id:Number(c.value),versione:Number(c.dataset.versione)}));
+  if(!selected.length||accountingAssigning||message)return;
+  if(!window.confirm('Cancellare '+selected.length+' movimenti selezionati? Saranno esclusi dai movimenti e dai saldi. I documenti e le fatture collegati resteranno in archivio.'))return;
+  accountingAssigning=true;for(const c of checks)c.disabled=true;sync();
+  try{
+   const response=await apiCall(movementApi+'/cancella-selezionati',{method:'POST',headers:{'Content-Type':'application/json','X-Confirm-Delete':'true'},body:JSON.stringify({movimenti:selected})});
+   const result=await response.json();if(result.deleted!==selected.length)throw Error('Cancellazione non confermata');
+   accountingAssigning=false;await accountingLoadRows(true);alertDemo('Cancellati '+result.deleted+' movimenti.');
+  }catch(error){window.alert('Cancellazione non riuscita: '+error.message);}
+  finally{accountingAssigning=false;for(const c of checks)c.disabled=!!message;sync();}
+ };
+ commands.append(create,removeSelected,selectInvoice,assign,assignOther,destination);actionCell.append(commands);
  const actionRow=document.createElement('tr');actionRow.append(actionCell);
  for(const label of ['Data','Descrizione','Entrate','Uscite','Banca','Conto','Codice commessa','Fattura','Azioni']){
   const th=document.createElement('th');th.textContent=label;columnRow.append(th);
@@ -1314,7 +1330,7 @@ function accountingRenderMovements(target,items,message){
     amount<0?accountingMoney(-amount):'—',
     item.banca,accountingMaskAccount(item.riferimentoConto),item.codiceCommessa,item.fatturaId?(item.fatturaDirezione==='ricevute'?'Ricevuta ':'Emessa ')+item.fatturaNumero+' · '+(item.fatturaControparte||''):'—'];
    const tr=document.createElement('tr');
-   const selectionCell=document.createElement('td');const check=document.createElement('input');check.type='checkbox';check.value=String(item.id);check.setAttribute('aria-label','Seleziona movimento '+item.id);check.disabled=accountingAssigning||!!message;check.addEventListener('change',sync);checks.push(check);selectionCell.append(check);tr.append(selectionCell);
+   const selectionCell=document.createElement('td');const check=document.createElement('input');check.type='checkbox';check.value=String(item.id);check.dataset.versione=String(item.versione);check.setAttribute('aria-label','Seleziona movimento '+item.id);check.disabled=accountingAssigning||!!message;check.addEventListener('change',sync);checks.push(check);selectionCell.append(check);tr.append(selectionCell);
    for(const value of values){
     const cell=document.createElement('td');
     cell.textContent=value===null||value===undefined?'—':String(value);tr.append(cell);
@@ -1322,7 +1338,7 @@ function accountingRenderMovements(target,items,message){
    const action=document.createElement('td');action.style.whiteSpace='nowrap';
    const edit=document.createElement('button');edit.type='button';edit.textContent='Modifica';edit.disabled=!!message;edit.onclick=()=>void openAccountingMovementEditor(item);
    const del=document.createElement('button');del.type='button';del.textContent='Elimina';del.className='danger';del.disabled=!!message;del.onclick=()=>void deleteAccountingMovement(item,del);
-   action.append(edit,del);tr.append(action);body.append(tr);
+   rowActions.push(edit,del);action.append(edit,del);tr.append(action);body.append(tr);
   }
  }
  table.append(body);holder.append(table);target.append(holder);sync();

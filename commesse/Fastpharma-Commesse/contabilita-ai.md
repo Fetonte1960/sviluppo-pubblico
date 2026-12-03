@@ -1,4 +1,4 @@
-# Contabilità generale — bootstrap AI universale per la Prima Nota (V1.19)
+# Contabilità generale — bootstrap AI universale per la Prima Nota (V1.20)
 
 ## Importazione diretta fatture fiscali (V4.18.0)
 
@@ -37,6 +37,8 @@ In Fatture Emesse e Fatture ricevute il filtro Commessa offre sempre la voce **D
 V4.24.2 autonomo / V4.24.3 integrato: entrambi i pulsanti Attribuisci alla commessa selezionata e Attribuisci ad una commessa compilano anche fattura_id per tutti i movimenti selezionati se è impostata una fattura corrente. La conferma esplicita indica la fattura e l'eventuale sostituzione di collegamenti esistenti. Se non è impostata alcuna fattura, i collegamenti esistenti sono preservati. La fattura deve esistere, avere la stessa valuta dei movimenti, essere emessa per entrate o ricevuta per uscite, e risultare attribuita alla commessa di destinazione oppure Da attribuire. Se un movimento non è compatibile o non è disponibile, l'intera attribuzione è respinta senza scritture parziali. Non modifica la fattura stessa né la sua commessa, non certifica il pagamento, non cambia i contratti MCP. Per storni o note di credito con segno atipico usare la modifica individuale dopo verifica.
 
 ## Movimenti manuali e fattura corrente (V4.24)
+
+Da V4.24.6 autonomo / V4.24.7 integrato, Cancella selezionati accanto a Nuovo movimento annulla in blocco soltanto le righe spuntate dopo conferma esplicita con numero di movimenti. Il pulsante è disabilitato senza selezione o durante operazioni in corso. L'annullamento logico conserva chiavi di deduplicazione, documenti originali e fatture collegate, esclude le righe da liste e saldi. Se una riga non è più disponibile o è stata modificata, l'intera operazione viene respinta senza annullamenti parziali. Nessun dato di fattura viene cancellato.
 
 Da V4.24.4 autonomo / V4.24.5 integrato, Nuovo movimento propone prioritariamente la commessa scelta nel selettore locale accanto ad «Attribuisci ad una commessa», se ancora disponibile; in mancanza usa la commessa generale attiva, altrimenti Da attribuire. Modifica conserva il codice commessa già registrato. Le proposte di banca e fattura corrente restano invariate; tutti i campi sono modificabili.
 
