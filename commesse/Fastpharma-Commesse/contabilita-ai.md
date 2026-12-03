@@ -1,4 +1,8 @@
-# Contabilità generale — bootstrap AI universale per la Prima Nota (V1.23)
+# Contabilità generale — bootstrap AI universale per la Prima Nota (V1.24)
+
+## Contabilità unica per commessa (solo autonomo)
+
+**Commesse autonomo 4.26.0 / Servizio 1.4.1 (TEST, 03/12/2026):** le schede 4 Fornitori > Fatture e 5 Fatture e pagamenti > Fatture sono proiezioni di `commesse.contabilita_fatture`, filtrate per codice della commessa selezionata e direzione. ID fiscali originali, dettagli XML e riscontro pagato/residuo da movimenti non annullati collegati per `fattura_id` (anche se il movimento appartiene a un'altra commessa); le schede Pagamenti mostrano invece esclusivamente movimenti in uscita/entrata attribuiti alla commessa. Totali distinti per valuta; note di credito separate nel residuo, segno netto per imponibile/IVA/totale. Quadro economico e margine stimato in Generale usano fonti contabili uniche, importi EUR e stima finale = maggiore fra previsione per voce (affidato o budget) + extra non allocati e imponibile passivo netto. Altre valute escluse dalla stima EUR con avviso in Dati commessa. Archivi fatture/pagamenti/incassi legacy conservati in Analisi Scaramozzino, in sola lettura, fuori dai riepiloghi operativi. Nessuna migrazione o cancellazione. **Gestionale integrato 0.7.8 / Front 4.25.1 / Servizio 1.4.0 e Windows invariati fino ad autorizzazione esplicita.** Non descrivere questa novità come già attiva nell'integrato.
 
 ## Dare/avere e Debito fornitori
 

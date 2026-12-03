@@ -369,7 +369,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 (function(){
 'use strict';
 const integrated=document.documentElement.dataset.integrated==='true';
-const UI_VERSION=integrated?'4.25.1':'4.25.0';
+const UI_VERSION=integrated?'4.26.1':'4.26.0';
 const pages=JSON.parse(document.getElementById('screens').textContent);
 // Archivio originale ricevuto: non convertirne le proposte in requisiti approvati.
 const originalClientAnalysis=JSON.parse(document.getElementById('client-analysis-original').textContent);
@@ -904,8 +904,8 @@ const supplierReadOnlyTables=[
   note:'Offerte associate alle voci della commessa. Lettura dai record commesse.offerte; nessuna nuova registrazione.',
   headers:['ID offerta','Fornitore','ID fornitore FastPharma','Codice voce','Lavorazione','Data offerta','Importo offerto','Scostamento budget','Tempi (giorni)','Stato','Importo affidato','Esclusioni']},
  {id:'fatture',label:'Fatture',title:'Fatture dei fornitori',
-  note:'Fatture passive della commessa: importi e pagamenti già registrati. L’IVA non specificata resta da verificare.',
-  headers:['ID fattura','Fornitore','ID fornitore FastPharma','Riferimento','Descrizione','Data documento','Imponibile','IVA','Totale documento','Pagato','Residuo documento']},
+  note:'Vista di sola lettura delle fatture ricevute in Contabilità generale, filtrate per codice commessa. Pagato e residuo derivano dai movimenti non annullati collegati all’ID fattura, anche se attribuiti diversamente.',
+  headers:['ID fattura','Fornitore','ID fornitore FastPharma','Numero / tipo','Data documento','Imponibile','IVA','Totale documento','Pagato','Residuo documento','Stato','Dettaglio']},
  {id:'pagamenti',label:'Pagamenti',title:'Pagamenti ai fornitori',
   note:'Movimenti in uscita attribuiti alla commessa corrente in Contabilità generale. Vista di sola lettura; nessun collegamento automatico a fatture o fornitori.',
   headers:['ID movimento','Data','Descrizione','Uscite','Banca','Conto','Codice commessa']}
@@ -940,7 +940,7 @@ function makeSupplierSubtabs(legacyNodes){
   pane.setAttribute('aria-labelledby',button.id);
   if(spec.id==='analisi'){
    const note=document.createElement('p');note.className='supplier-readonly-note';
-   note.textContent='Area di analisi storica Scaramozzino: tutte le sezioni e le funzioni precedenti sono mantenute senza modifiche.';
+   note.textContent='Analisi Scaramozzino: dati contabili storici separati, in sola lettura e non inclusi nei riepiloghi operativi. Offerte, affidamenti, SAL e altri dati di commessa restano gestibili. Per nuove fatture e pagamenti usa Contabilità generale.';
    pane.append(note,...legacyNodes);
   }else{
    const section=document.createElement('section');
@@ -961,7 +961,7 @@ function makeSupplierSubtabs(legacyNodes){
  container.append(nav,...panes);
  return container;
 }
-function renderSupplierReadOnlyGrids(offerte,passive,movimenti){
+function renderSupplierReadOnlyGrids(offerte,fattureContabili,movimenti){
  const supplierId=x=>x?.fornitoreId||'—';
  const shown=x=>x==null||x===''?'—':x;
  const date=x=>x?String(x).slice(0,10):'—';
@@ -971,12 +971,7 @@ function renderSupplierReadOnlyGrids(offerte,passive,movimenti){
   date(x.creataIl),euro(x.prezzo),euro(x.scostamento),shown(x.tempiGiorni),
   shown(x.stato),x.affidato==null?'—':euro(x.affidato),shown(x.esclusioni)
  ]));
- renderRows(readOnly('fatture'),passive.map(x=>[
-  x.id,shown(x.fornitore),supplierId(x),shown(x.riferimento),shown(x.descrizione),
-  date(x.dataDocumento),euro(x.imponibile),x.iva==null?'Da verificare':euro(x.iva),
-  x.iva==null?'Da verificare':euro(number(x.imponibile)+number(x.iva)),
-  euro(x.pagato),x.iva==null?'Da verificare':euro(Math.max(0,number(x.imponibile)+number(x.iva)-number(x.pagato)))
- ]));
+ renderProjectFiscalInvoices(readOnly('fatture'),fattureContabili,'ricevute');
  renderProjectBankMovements(readOnly('pagamenti'),movimenti,'uscite');
 }
 
@@ -984,8 +979,8 @@ function renderSupplierReadOnlyGrids(offerte,passive,movimenti){
 let activeFinanceSubtab='fatture';
 const financeReadOnlySpecs=[
  {id:'fatture',label:'Fatture',title:'Fatture emesse al committente',
-  description:'Fatturazione attiva della commessa. Importi derivati dalle righe, IVA e incassi registrati in Neon TEST; le bozze non sono fatture trasmesse.',
-  headers:['ID fattura','Numero','Data','Scadenza','Committente','Emittente (preventivo)','Stato','Imponibile','IVA','Totale','Incassato','Residuo indicativo']},
+  description:'Vista di sola lettura delle fatture emesse in Contabilità generale, filtrate per codice commessa. Controparti dall’XML originale; incassato e residuo dai movimenti collegati al documento.',
+  headers:['ID fattura','Numero / tipo','Data','Committente','Emittente','Imponibile','IVA','Totale','Incassato','Residuo','Stato','Dettaglio']},
  {id:'pagamenti',label:'Pagamenti',title:'Pagamenti del committente / incassi',
   description:'Movimenti in entrata attribuiti alla commessa corrente in Contabilità generale. Vista di sola lettura; nessun collegamento automatico a fatture.',
   headers:['ID movimento','Data','Descrizione','Entrate','Banca','Conto','Codice commessa']}
@@ -1020,13 +1015,13 @@ function makeFinanceSubtabs(analysisNodes){
   pane.setAttribute('role','tabpanel');pane.setAttribute('aria-labelledby',button.id);
   if(spec.id==='analisi'){
    const note=document.createElement('p');note.className='finance-note';
-   note.textContent='Area Scaramozzino sul rapporto committente–emittente: bozze fatture attive, dettagli e registrazione degli incassi. Le fatture passive e i pagamenti ai fornitori sono nella scheda 4.';
+   note.textContent='Area storica Scaramozzino: bozze e fatture precedenti e relativi incassi, conservati in sola lettura. Non confluiscono nei riepiloghi operativi; per nuove registrazioni usa Contabilità generale.';
    pane.append(note,...analysisNodes);
   }else{
    const section=document.createElement('section');
    const title=document.createElement('h2');title.textContent=spec.title;
    const note=document.createElement('p');note.className='finance-note';
-   note.textContent=spec.description+(spec.id==='fatture'?' Identità emittente ripresa dalla copia del preventivo, se disponibile; non sostituisce la verifica fiscale del documento.':'');
+   note.textContent=spec.description;
    const wrap=document.createElement('div');wrap.className='finance-readonly-table';
    const table=document.createElement('table');
    table.dataset.financeReadonly=spec.id;
@@ -1052,18 +1047,56 @@ function financePartyNames(identity){
  const customer=identity?.cliente?.trim()||'Committente non disponibile';
  return {issuer,customer};
 }
-function renderFinanceReadOnlyGrids(fatture,movimenti,identity){
- const {issuer,customer}=financePartyNames(identity);
- const date=value=>value?String(value).slice(0,10):'—';
- const due=value=>value==null?'—':date(value);
- renderRows(view.querySelector('table[data-finance-readonly="fatture"]'),
-  fatture.map(x=>{
-   const total=number(x.imponibile)+number(x.iva);
-   return [x.id,x.numero,date(x.dataFattura),due(x.scadenza),customer,issuer,
-    x.stato,euro(x.imponibile),euro(x.iva),euro(total),euro(x.incassato),
-    euro(Math.max(0,total-number(x.incassato)))];
-  }));
+function renderFinanceReadOnlyGrids(fatture,movimenti){
+ renderProjectFiscalInvoices(view.querySelector('table[data-finance-readonly="fatture"]'),fatture,'emesse');
  renderProjectBankMovements(view.querySelector('table[data-finance-readonly="pagamenti"]'),movimenti,'entrate');
+}
+function renderProjectFiscalInvoices(table,all,direction){
+ if(!table)return;
+ const rows=all.filter(r=>r.direzione===direction);
+ const received=direction==='ricevute';
+ const money=(r,key)=>registryFinancialMoney(r[key],r.valuta);
+ const stato=r=>(r.natura==='nota_credito'?'Nota di credito · da verificare':registryFinancialStatus[r.stato]||'Da verificare')+
+   (Number(r.anomalie)>0?' · Movimenti incoerenti':'')+(Number(r.eccedenza)>0?' · Eccedenza':'');
+ const tail=r=>[money(r,'imponibile'),money(r,'iva'),money(r,'totale'),money(r,'pagato'),money(r,'residuo'),stato(r),''];
+ renderRows(table,rows.map(r=>received?
+  [r.id,r.emittente,r.fornitoreId??'—',r.numero+' · '+r.tipo,r.data,...tail(r)]:
+  [r.id,r.numero+' · '+r.tipo,r.data,r.destinatario,r.emittente,...tail(r)]));
+ if(!rows.length){table.querySelector('td').textContent='Nessuna fattura attribuita a questa commessa in Contabilità generale.';return;}
+ const trs=[...table.querySelectorAll('tr')].slice(1);
+ rows.forEach((r,i)=>{
+  const button=document.createElement('button');button.type='button';button.textContent='Corpo fattura';
+  button.onclick=()=>void openProjectFiscalDetail(r);trs[i].lastElementChild.append(button);
+ });
+ const footer=document.createElement('tfoot');
+ for(const currency of [...new Set(rows.map(r=>r.valuta))]){
+  const list=rows.filter(r=>r.valuta===currency);
+  const known=list.filter(r=>r.natura==='fattura'&&r.residuo!=null);
+  const sum=(arr,key)=>arr.reduce((c,r)=>c+Math.round(Number(r[key])*100),0)/100;
+  const net=key=>list.reduce((c,r)=>c+Math.round((r.natura==='nota_credito'?-Math.abs(Number(r[key])):Number(r[key]))*100),0)/100;
+  const tr=document.createElement('tr');const th=document.createElement('th');th.colSpan=5;th.textContent='Totale '+currency+' ('+list.length+' documenti)';
+  tr.append(th);
+  for(const key of ['imponibile','iva','totale','pagato','residuo']){
+   const cell=document.createElement('th');
+   cell.textContent=key==='totale'&&list.some(r=>r.totale==null)?'Non determinabile':
+    registryFinancialMoney(['pagato','residuo'].includes(key)?sum(known,key):net(key),currency);
+   tr.append(cell);
+  }
+  const note=document.createElement('td');note.colSpan=2;
+  note.textContent=known.length!==list.length?'Pagato/residuo solo documenti ordinari determinabili; note di credito non compensate.':'Pagato/residuo del documento';
+  tr.append(note);footer.append(tr);
+ }
+ table.append(footer);
+}
+async function openProjectFiscalDetail(row){
+ const dialog=movementDialog('Fattura '+row.numero+' · '+row.tipo);
+ const body=document.createElement('div');body.textContent='Caricamento XML originale…';dialog.append(body);
+ dialog.style.maxWidth='min(1100px,94vw)';
+ try{
+  const response=await apiCall('/api/v4/contabilita/fatture/xml/'+row.id);
+  const xml=await fiscalReadXml(response);if(!dialog.isConnected)return;
+  body.replaceChildren();fiscalXmlDetail(xml,row,body);
+ }catch(e){if(dialog.isConnected)body.textContent='Dettaglio non disponibile: '+e.message;}
 }
 function projectBankTotal(rows,direction){
  if(!['entrate','uscite'].includes(direction))throw Error('Direzione non valida');
@@ -1075,20 +1108,23 @@ function projectBankTotal(rows,direction){
 }
 function renderProjectBankMovements(table,rows,direction){
  if(!table)return;
- const total=projectBankTotal(rows,direction);
  renderRows(table,rows.map(projectBankMovementRow));
  if(!rows.length){
   const empty=table.querySelector('td');
   if(empty)empty.textContent='Nessun movimento '+(direction==='entrate'?'in entrata':'in uscita')+' attribuito a questa commessa. Assegna i movimenti in Contabilità generale.';
  }
- const foot=document.createElement('tfoot'),tr=document.createElement('tr');
- const caption=document.createElement('th');caption.colSpan=3;caption.scope='row';caption.textContent=(direction==='entrate'?'Totale incassi':'Totale pagamenti')+' ('+rows.length+' movimenti)';
- const amount=document.createElement('th');amount.textContent=accountingMoney(total);
- const rest=document.createElement('td');rest.colSpan=3;
- tr.append(caption,amount,rest);foot.append(tr);table.append(foot);
+ const foot=document.createElement('tfoot');
+ for(const currency of (rows.length?[...new Set(rows.map(r=>r.valuta))]:['EUR'])){
+  const group=rows.filter(r=>r.valuta===currency),tr=document.createElement('tr');
+  const caption=document.createElement('th');caption.colSpan=3;caption.scope='row';caption.textContent=(direction==='entrate'?'Totale incassi':'Totale pagamenti')+' '+currency+' ('+group.length+' movimenti)';
+  const amount=document.createElement('th');amount.textContent=registryFinancialMoney(projectBankTotal(group,direction),currency);
+  const rest=document.createElement('td');rest.colSpan=3;
+  tr.append(caption,amount,rest);foot.append(tr);
+ }
+ table.append(foot);
 }
 function projectBankMovementRow(x){
- return [x.id,accountingDate(x.dataOperazione),x.descrizione,accountingMoney(Math.abs(Number(x.importo))),x.banca,accountingMaskAccount(x.riferimentoConto),x.codiceCommessa];
+ return [x.id,accountingDate(x.dataOperazione),x.descrizione,registryFinancialMoney(Math.abs(Number(x.importo)),x.valuta),x.banca,accountingMaskAccount(x.riferimentoConto),x.codiceCommessa];
 }
 async function readProjectBankMovements(code,direction,requestSerial){
  if(!code||code==='Da attribuire'||!['entrate','uscite'].includes(direction))throw Error('Commessa o direzione non valida');
@@ -2339,7 +2375,7 @@ function prepareDataTab(page){
  for(const node of children.slice(invoiceStart))invoiceSection.append(node);
  recon.querySelector('h2').textContent='Affidamenti e stati di avanzamento (SAL)';
  const reconNote=recon.querySelector('p.warn');
- if(reconNote)reconNote.textContent='I SAL misurano l’avanzamento, non sono costi o pagamenti aggiuntivi. Le fatture passive e i pagamenti ai fornitori si gestiscono in questa analisi.';
+ if(reconNote)reconNote.textContent='I SAL misurano l’avanzamento, non sono costi o pagamenti aggiuntivi. Fatture e pagamenti operativi si gestiscono esclusivamente in Contabilità generale.';
  const supplierHost=document.createElement('div');
  supplierHost.innerHTML=pages.fornitori;
  const supplierSections=[...supplierHost.querySelector('main').querySelectorAll(':scope > section')];
@@ -2670,7 +2706,7 @@ function addMovementTable(kind,records,headers,cells,afterForm){
  for(const name of headers){const th=document.createElement('th');th.textContent=name;head.appendChild(th);}
  table.appendChild(head);panel.appendChild(table);
  afterForm.after(panel);
- renderRows(table,records.map(cells),kind,records.map(x=>x.id));
+ renderRows(table,records.map(cells));
 }
 
 async function loadTestData(page){
@@ -2737,7 +2773,7 @@ async function loadTestData(page){
       ' · imponibile acquisito: '+euro(identity.ricaviPrevisti)+
       ' · entrambi non modificabili.';
    }
-   const paths=['/voci','/offerte','/varianti','/sal','/fatture-passive','/fatture-attive',
+   const paths=['/voci','/offerte','/varianti','/sal','/fatture-passive','/fatture-attive','/fatture-contabili',
     '/attivita','/documenti'];
    const extra=['/api/fornitori','/api/v4/commesse/'+currentProjectId+'/affidamenti',
     '/api/v4/commesse/'+currentProjectId+'/pagamenti',
@@ -2746,7 +2782,7 @@ async function loadTestData(page){
     '/api/v4/commesse/'+currentProjectId+'/files'];
    const items=await Promise.all([...paths.map(p=>readList(base+p)),...extra.map(readList),page==='fornitori'||page==='fatture'?readProjectBankMovements(identity.codice,page==='fornitori'?'uscite':'entrate',requestSerial):Promise.resolve([])]);
    if(requestSerial!==renderSerial)return;
-   const [voci,offerte,varianti,sal,passive,active,attivita,docs,
+   const [voci,offerte,varianti,sal,passive,active,fattureContabili,attivita,docs,
       fornitori,affidamenti,pagamenti,costi,incassi,files,movimenti]=items;
    const header=main.querySelector('h1');
    if(header)header.textContent=(page==='fornitori'?'Fornitori — ':page==='fatture'?'Fatture e pagamenti — ':'')+quadro.codice+' — '+quadro.titolo;
@@ -2755,12 +2791,18 @@ async function loadTestData(page){
     quadro.costiRegistrati,quadro.pagamentiRegistrati,quadro.costoFinaleStimato,
     number(quadro.ricaviPrevisti)-number(quadro.costoFinaleStimato)];
    metrics.forEach((m,i)=>{if(i<figures.length)m.textContent=euro(figures[i]);});
+   if(page==='commessa'&&metrics.length){
+    const info=document.createElement('p');info.className='muted';
+    info.textContent='Costi registrati: imponibile netto delle fatture ricevute attribuite; pagamenti: tutte le uscite non annullate attribuite. Riepilogo in EUR. Stima finale: previsione per voce (affidato o budget) più extra non allocati, almeno pari al fatturato passivo netto. Nessuna fattura ripartita arbitrariamente sulle voci.'+
+     (Number(quadro.registrazioniAltreValute)>0?' Attenzione: '+quadro.registrazioniAltreValute+' registrazioni in altre valute escluse dal riepilogo EUR.':'');
+    metrics[0].closest('.grid')?.after(info);
+   }
    const tables=Array.from({length:13},(_,i)=>main.querySelector('table[data-grid="'+i+'"]'));
     if(page==='fornitori'){
      renderRows(main.querySelector('table[data-grid="suppliers"]'),
       fornitori.map(x=>[x.nome,x.categoria,x.email||'',x.id]),
       'fornitore',fornitori.map(x=>x.id));
-     renderSupplierReadOnlyGrids(offerte,passive,movimenti);
+     renderSupplierReadOnlyGrids(offerte,fattureContabili,movimenti);
    }
    renderRows(tables[0],voci.map(x=>[x.codice,x.descrizione,x.categoria,euro(x.budget)]),'voce',voci.map(x=>x.id));
    renderRows(tables[1],offerte.map(x=>[
@@ -2770,16 +2812,16 @@ async function loadTestData(page){
    renderRows(tables[2],varianti.map(x=>[x.descrizione,euro(x.costo),euro(x.ricavo),x.stato,x.approvataIl||'—']),'variante',varianti.map(x=>x.id));
    renderRows(tables[3],affidamenti.map(x=>[x.fornitore,x.descrizione,euro(x.importo),'—','—','—']),'affidamento',affidamenti.map(x=>x.id));
    renderRows(tables[4],sal.map(x=>[x.fornitore,x.riferimento,euro(x.importoProgressivo)]),'sal',sal.map(x=>x.id));
-   renderRows(tables[5],passive.map(x=>[x.fornitore,x.riferimento,euro(x.imponibile),euro(x.pagato)]),'fattura-passiva',passive.map(x=>x.id));
+   renderRows(tables[5],passive.map(x=>[x.fornitore,x.riferimento,euro(x.imponibile),euro(x.pagato)]));
    renderRows(tables[6],[]);renderRows(tables[7],[]);
    renderRows(tables[8],costi.map(x=>[x.descrizione,euro(x.importo),x.origine]),'costo',costi.map(x=>x.id));
    renderRows(tables[9],active.map(x=>[x.numero,x.stato,euro(x.imponibile),euro(x.iva),
     euro(number(x.imponibile)+number(x.iva)),euro(x.incassato),
-    {href:'/fattura-attiva?id='+x.id,label:'Dettaglio / righe'}]),'fattura-attiva',active.map(x=>x.id));
+    {href:'/fattura-attiva?id='+x.id,label:'Dettaglio / righe'}]));
    renderRows(tables[10],passive.map(x=>[x.riferimento,euro(x.imponibile),
     x.iva==null?'DA VERIFICARE':euro(x.iva),x.iva==null?'DA VERIFICARE':euro(number(x.imponibile)+number(x.iva)),
-    euro(x.pagato),x.iva==null?'Da verificare':'Indicata']),'fattura-passiva',passive.map(x=>x.id));
-   if(page==='fatture')renderFinanceReadOnlyGrids(active,movimenti,identity);
+    euro(x.pagato),x.iva==null?'Da verificare':'Indicata']));
+   if(page==='fatture')renderFinanceReadOnlyGrids(fattureContabili,movimenti);
    updateFinanceMetrics(main,active,incassi,passive,pagamenti);
    renderRows(tables[11],attivita.map(x=>[x.tipo,x.descrizione,x.scadenza||'',x.stato]),'attivita',attivita.map(x=>x.id));
    const fileMap=new Map(files.map(x=>[Number(x.id),x]));
@@ -2803,13 +2845,13 @@ async function loadTestData(page){
    if(requestSerial!==renderSerial)return;
    const table=main.querySelector('table');
    renderRows(table,lines.map(x=>[x.descrizione,euro(x.imponibile),
-    x.aliquota+'% / '+x.trattamento+' '+x.natura,euro(x.iva)]),'fattura-attiva-riga',lines.map(x=>x.id));
+    x.aliquota+'% / '+x.trattamento+' '+x.natura,euro(x.iva)]));
    const form=main.querySelector('form[action="/fattura-attiva-riga"]');
    if(form)form.querySelector('[name="fattura_id"]').value=String(currentInvoiceId);
    const confirm=main.querySelector('form[action="/fattura-attiva-conferma"]');
    if(confirm)confirm.querySelector('[name="fattura_id"]').value=String(currentInvoiceId);
    const title=main.querySelector('h1');
-   if(title)title.textContent='Dettaglio fattura TEST #'+currentInvoiceId;
+   if(title)title.textContent='Dettaglio fattura storica (sola lettura) #'+currentInvoiceId;
    const back=main.querySelector('a[href^="/commessa"]');if(back)back.href='/fatture';
    const total=lines.reduce((acc,x)=>acc+number(x.imponibile),0);
    const vat=lines.reduce((acc,x)=>acc+number(x.iva),0);
@@ -3027,6 +3069,7 @@ function show(page,scrollTop=true){
    decorateData(page);
   }
  }
+ for(const form of view.querySelectorAll('form[action="/fattura"],form[action="/pagamento"],form[action="/incasso-attivo"],form[action="/fattura-attiva-nuova"],form[action="/fattura-attiva-riga"],form[action="/fattura-attiva-conferma"]')){form.style.display='none';for(const el of form.elements)el.disabled=true;}
  view.querySelectorAll('a[href^="/file"]').forEach(a=>{a.dataset.demoFile='1';a.href='#';});
  view.querySelectorAll('input[type="date"]').forEach(i=>{if(i.value)i.value='2026-11-14'});
  const parent=parentPage[page];
