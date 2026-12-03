@@ -396,3 +396,13 @@
 .received-pdf-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
 .received-pdf-actions input{max-width:490px;flex:1 1 280px}
 .received-pdf-actions button{flex:0 0 auto}
+
+/* V1.10.0 - isolated project presentation only. The underlying quote archive,
+   printed PDFs and the shared integrated service are never altered by this view. */
+html[data-presentation="progetti"] #tabQuote,
+html[data-presentation="progetti"] #tabPrices,
+html[data-presentation="progetti"] #quotePanel,
+html[data-presentation="progetti"] #pricesPanel,
+html[data-presentation="progetti"] #bimCadNext {
+  display: none !important;
+}
