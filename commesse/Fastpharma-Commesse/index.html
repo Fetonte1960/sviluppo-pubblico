@@ -295,6 +295,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
  #page .contract-archive{grid-template-columns:1fr}}
 
 .accounting-actions{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0 20px}
+.accounting-heading{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.accounting-heading h1{margin:0}
+.accounting-ai-toggle{display:inline-flex;align-items:center;gap:7px;margin:0;font-size:.88rem;font-weight:600;cursor:pointer}
+.accounting-ai-toggle input{width:auto;margin:0;accent-color:#1769a5}
+.accounting-ai-panel[hidden]{display:none!important}
 .accounting-result{margin-bottom:20px;padding:14px;border:1px solid #d3e0e6;border-radius:10px}
 .accounting-grid-scroll{max-width:100%;overflow-x:auto;margin-top:12px}
 .accounting-feedback-grid{width:100%;border-collapse:collapse;font-size:13px}
@@ -358,7 +363,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 (function(){
 'use strict';
 const integrated=document.documentElement.dataset.integrated==='true';
-const UI_VERSION=integrated?'4.24.7':'4.24.6';
+const UI_VERSION=integrated?'4.24.9':'4.24.8';
 const pages=JSON.parse(document.getElementById('screens').textContent);
 // Archivio originale ricevuto: non convertirne le proposte in requisiti approvati.
 const originalClientAnalysis=JSON.parse(document.getElementById('client-analysis-original').textContent);
@@ -1730,7 +1735,7 @@ function buildFiscalInvoices(section,entry){
   finally{busy=false;await load();}
  };
  actions.append(imp,refresh,pick);
- const info=document.createElement('p');info.textContent='Seleziona uno o più XML FatturaPA scaricati dal portale fiscale. Nessun passaggio AI o MCP. Le fatture nuove sono Da attribuire.';
+ const info=document.createElement('p');info.textContent='Seleziona uno o più XML FatturaPA scaricati dal portale fiscale. Le fatture nuove sono Da attribuire.';
  section.append(heading,actions,info,status,results,assignmentStatus,grid,detail);renderRows();
  section.addEventListener('fiscalrefresh',()=>void load());
 }
@@ -1749,8 +1754,13 @@ function setAccountingSubtab(id){
 function buildGeneralAccounting(){
  const main=document.createElement('main');main.className='accounting-screen';
  const title=document.createElement('h1');title.textContent='6 · Contabilità generale';
- const note=document.createElement('p');note.className='accounting-explanation';
- note.textContent='Archivio contabile generale indipendente dalla commessa. Importa fatture XML dal cassetto fiscale nelle rispettive schede; per estratti bancari usa il cassetto MCP. I documenti importati sono inizialmente «Da attribuire». I movimenti manuali propongono la commessa attiva e la fattura corrente.';
+ const heading=document.createElement('div');heading.className='accounting-heading';
+ const aiLabel=document.createElement('label');aiLabel.className='accounting-ai-toggle';
+ const aiToggle=document.createElement('input');aiToggle.type='checkbox';aiToggle.id='accounting-ai-toggle';aiToggle.checked=false;
+ aiToggle.setAttribute('aria-controls','accounting-ai-panel');
+ aiLabel.append(aiToggle,document.createTextNode('Usa intelligenza artificiale'));heading.append(title,aiLabel);
+ const aiPanel=document.createElement('div');aiPanel.id='accounting-ai-panel';aiPanel.className='accounting-ai-panel';aiPanel.hidden=true;
+ aiToggle.addEventListener('change',()=>{aiPanel.hidden=!aiToggle.checked;});
  const actions=document.createElement('div');actions.className='accounting-actions';
  function makeAccountingAiButton(provider){
   const button=document.createElement('button');button.type='button';
@@ -1802,7 +1812,8 @@ function buildGeneralAccounting(){
  actions.append(aiGpt,aiClaude,process);
  const nav=document.createElement('nav');nav.className='accounting-subtabs';
  nav.setAttribute('role','tablist');nav.setAttribute('aria-label','Sottoschede di Contabilità generale');
- main.append(title,note,actions,feedback,nav);
+ aiPanel.append(actions,feedback);
+ main.append(heading,aiPanel,nav);
  for(const entry of accountingSections){
   const tab=document.createElement('button');tab.type='button';
   tab.id='accounting-tab-'+entry.id;tab.className='accounting-subtab';
@@ -3066,7 +3077,7 @@ document.getElementById('tab-invoices').onclick=()=>{if(currentProjectId)goTo('f
 document.getElementById('commesse-version').textContent='Front V'+UI_VERSION+' · Servizio n.d.';
 syncCommessaTabs('commesse');
 document.getElementById('generalMenu').onclick=()=>{location.assign(integrated?'/fastpharma-menu':'menu.html');};
-document.getElementById('help').onclick=()=>alertDemo('Gestione Commesse V4.22.0 TEST: Analisi aziendale con AI propone attribuzioni multiple di fatture e movimenti; Elabora Cassetto primanota le applica dopo conferma, senza sovrascritture.  filtro Da attribuire sempre disponibile in entrambe le griglie fatture.  le schede Pagamenti della commessa mostrano incassi e uscite bancarie attribuiti, con totali.  importazione movimenti anche senza saldi iniziali.  Carica con GPT e Carica con Claude usano lo stesso bootstrap contabile.  verifica identità MCP FASTPHARMA prima di depositare.  gli estratti possono censire nuovi conti durante Elabora Cassetto primanota.  seleziona fatture e attribuiscile alla commessa corrente o ad altra commessa.  clicca il numero per consultare il corpo fattura completo.  Fatture Emesse e Fatture ricevute importano XML dal cassetto fiscale senza AI; i fornitori sono aggiornati solo per ricevute.  Movimenti include Banche e saldi con anagrafica e saldo calcolato.  i Pagamenti delle schede 4 e 5 leggono i movimenti attribuiti in Contabilità generale.  seleziona i movimenti e attribuiscili alla commessa corrente.  Contabilità generale offre globalmente Carica con AI ed Elabora Cassetto primanota con feedback sopra le sottoschede. Movimenti contiene soltanto una griglia unica: prima riga con filtri Banca (Tutte le banche), Conto (Tutti i conti), Commessa (Tutte le commesse), Entrate/Uscite (Tutti); seguono tutti i movimenti, senza colonna Estratto, dettaglio documento o paginazione visibile. Codice commessa iniziale Da attribuire; nessuna perdita di dati.  4A Anagrafica fornitori è autonoma da Contatti, sempre accessibile, con modifiche e storico DURC.  la scheda 4 Fornitori ospita preventivi, fatture e pagamenti ai fornitori con analisi Scaramozzino separata. La scheda 5 ospita fatture emesse, incassi del committente e relativa Analisi Scaramozzino. Le prime griglie sono di sola lettura; i moduli storici sono conservati.');
+document.getElementById('help').onclick=()=>alertDemo('Gestione Commesse V4.22.0 TEST: Analisi aziendale con AI propone attribuzioni multiple di fatture e movimenti; Elabora Cassetto primanota le applica dopo conferma, senza sovrascritture.  filtro Da attribuire sempre disponibile in entrambe le griglie fatture.  le schede Pagamenti della commessa mostrano incassi e uscite bancarie attribuiti, con totali.  importazione movimenti anche senza saldi iniziali.  Carica con GPT e Carica con Claude usano lo stesso bootstrap contabile.  verifica identità MCP FASTPHARMA prima di depositare.  gli estratti possono censire nuovi conti durante Elabora Cassetto primanota.  seleziona fatture e attribuiscile alla commessa corrente o ad altra commessa.  clicca il numero per consultare il corpo fattura completo.  Fatture Emesse e Fatture ricevute importano XML dal cassetto fiscale senza AI; i fornitori sono aggiornati solo per ricevute.  Movimenti include Banche e saldi con anagrafica e saldo calcolato.  i Pagamenti delle schede 4 e 5 leggono i movimenti attribuiti in Contabilità generale.  seleziona i movimenti e attribuiscili alla commessa corrente.  In Contabilità generale attiva Usa intelligenza artificiale (disattivato all’apertura) per mostrare Carica con GPT, Carica con Claude, Elabora Cassetto primanota e il relativo feedback; disattivandolo tornano nascosti. Movimenti contiene soltanto una griglia unica: prima riga con filtri Banca (Tutte le banche), Conto (Tutti i conti), Commessa (Tutte le commesse), Entrate/Uscite (Tutti); seguono tutti i movimenti, senza colonna Estratto, dettaglio documento o paginazione visibile. Codice commessa iniziale Da attribuire; nessuna perdita di dati.  4A Anagrafica fornitori è autonoma da Contatti, sempre accessibile, con modifiche e storico DURC.  la scheda 4 Fornitori ospita preventivi, fatture e pagamenti ai fornitori con analisi Scaramozzino separata. La scheda 5 ospita fatture emesse, incassi del committente e relativa Analisi Scaramozzino. Le prime griglie sono di sola lettura; i moduli storici sono conservati.');
 backButton.addEventListener('click',()=>goTo(parentPage[location.hash.slice(1)]||'commesse'));
 window.addEventListener('hashchange',()=>{if(authToken)show(location.hash.slice(1));});
 // Avvio chiuso: nessuna vista gestionale prima di login().

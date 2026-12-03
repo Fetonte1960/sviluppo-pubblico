@@ -1,4 +1,8 @@
-# Contabilità generale — bootstrap AI universale per la Prima Nota (V1.20)
+# Contabilità generale — bootstrap AI universale per la Prima Nota (V1.21)
+
+## Visibilità opzionale dell'automazione AI
+
+Da V4.24.8 autonomo / V4.24.9 integrato, accanto a Contabilità generale il checkbox **Usa intelligenza artificiale** è disattivato a ogni apertura. Attivarlo per mostrare Carica con GPT, Carica con Claude, Elabora Cassetto primanota e il relativo risultato; disattivarlo per nasconderli senza interrompere eventuali elaborazioni già avviate. Operazioni manuali e importazione XML fiscale sempre disponibili. Il paragrafo introduttivo è stato rimosso.
 
 ## Importazione diretta fatture fiscali (V4.18.0)
 
@@ -18,7 +22,7 @@ Nelle griglie fatture, i due pulsanti di attribuzione e il selettore di destinaz
 
 ## Avvio GPT o Claude (V4.20.2)
 
-In Contabilità generale, **Carica con GPT** e **Carica con Claude** aprono rispettivamente ChatGPT e Claude con le stesse istruzioni contabili e l'elenco dei conti censiti. L'operatore può configurare separatamente le due connessioni MCP; il client scelto deve verificare con Init l'identità FASTPHARMA prima del deposito. Non si trasferiscono credenziali, ticket o token tra i client. Il precompilatore del sito AI dipende dal client; verificare il prompt prima dell'invio. Elabora Cassetto primanota resta unico e legge soltanto il cassetto FASTPHARMA.
+In Contabilità generale, attivare **Usa intelligenza artificiale**; **Carica con GPT** e **Carica con Claude** aprono rispettivamente ChatGPT e Claude con le stesse istruzioni contabili e l'elenco dei conti censiti. L'operatore può configurare separatamente le due connessioni MCP; il client scelto deve verificare con Init l'identità FASTPHARMA prima del deposito. Non si trasferiscono credenziali, ticket o token tra i client. Il precompilatore del sito AI dipende dal client; verificare il prompt prima dell'invio. Elabora Cassetto primanota resta unico e legge soltanto il cassetto FASTPHARMA.
 
 ## Saldi facoltativi (V4.21.0)
 
@@ -67,7 +71,7 @@ Il cassetto MCP è universale e può ricevere note contabili indipendentemente d
 
 Per una fattura, conservare le informazioni effettivamente lette in `dati.documento` (numero, data, emittente, destinatario, imponibile, IVA, totale, scadenza, riferimenti se presenti). Non inventare campi assenti e non annunciare l'importazione in archivio; il gestionale restituirà `NON_SUPPORTATO` fino all'attivazione del contratto deterministico.
 
-I comandi **Carica con AI** ed **Elabora Cassetto primanota** appartengono a **Contabilità generale** e sono visibili sopra tutte le sottoschede. Il risultato dell'elaborazione è generale; il sottotab **Movimenti → Movimenti** mostra una griglia con quattro filtri in prima riga: **Banca, Conto, Commessa ed Entrate/Uscite**, tutti inizialmente su `Tutti`. Il sottotab Banche e saldi contiene l’anagrafica dei conti e i saldi calcolati.
+I comandi **Carica con AI** ed **Elabora Cassetto primanota** appartengono a **Contabilità generale** e sono visibili sopra tutte le sottoschede soltanto con Usa intelligenza artificiale attivo. Il risultato dell'elaborazione è generale; il sottotab **Movimenti → Movimenti** mostra una griglia con quattro filtri in prima riga: **Banca, Conto, Commessa ed Entrate/Uscite**, tutti inizialmente su `Tutti`. Il sottotab Banche e saldi contiene l’anagrafica dei conti e i saldi calcolati.
 
 ## Prima tipologia: ESTRATTO_CONTO
 
