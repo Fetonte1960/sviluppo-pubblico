@@ -358,7 +358,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 (function(){
 'use strict';
 const integrated=document.documentElement.dataset.integrated==='true';
-const UI_VERSION=integrated?'4.24.1':'4.24.0';
+const UI_VERSION=integrated?'4.24.3':'4.24.2';
 const pages=JSON.parse(document.getElementById('screens').textContent);
 // Archivio originale ricevuto: non convertirne le proposte in requisiti approvati.
 const originalClientAnalysis=JSON.parse(document.getElementById('client-analysis-original').textContent);
@@ -1275,12 +1275,15 @@ function accountingRenderMovements(target,items,message){
  async function assignTo(projectId,caption){
   const ids=checks.filter(x=>x.checked).map(x=>Number(x.value));
   if(!ids.length||!projectId||accountingAssigning||message)return;
-  if(!window.confirm('Attribuire '+ids.length+' movimenti alla commessa '+caption+'?'))return;
+  const fatturaId=accountingCurrentInvoiceId?Number(accountingCurrentInvoiceId):null;
+  const invoiceInfo=fatturaId?' e alla fattura '+accountingCurrentInvoiceCaption+' (sostituisce eventuali collegamenti a fatture già presenti)':' (collegamenti a fatture invariati)';
+  if(!window.confirm('Attribuire '+ids.length+' movimenti alla commessa '+caption+invoiceInfo+'?'))return;
   accountingAssigning=true;for(const c of checks)c.disabled=true;sync();
   try{
-   const response=await apiCall('/api/v4/contabilita/prima-nota/attribuisci',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({progettoId:projectId,movimentiIds:ids})});
-   const result=await response.json();if(result.aggiornati!==ids.length)throw Error('Attribuzione non confermata');
+   const response=await apiCall('/api/v4/contabilita/prima-nota/attribuisci',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({progettoId:projectId,movimentiIds:ids,fatturaId})});
+   const result=await response.json();if(result.aggiornati!==ids.length||(fatturaId&&Number(result.fatturaId)!==fatturaId))throw Error('Attribuzione non confermata');
    accountingAssigning=false;await accountingLoadRows(true);
+   alertDemo(fatturaId?'Movimenti attribuiti alla commessa e alla fattura corrente.':'Movimenti attribuiti alla commessa.');
   }catch(error){window.alert('Attribuzione non riuscita: '+error.message);}
   finally{accountingAssigning=false;for(const c of checks)c.disabled=!!message;sync();}
  }
@@ -1291,7 +1294,7 @@ function accountingRenderMovements(target,items,message){
  for(const b of [assign,assignOther])b.style.flexShrink='0';
  destination.style.cssText='min-width:220px;max-width:440px;flex:1 0 220px';
  const create=document.createElement('button');create.type='button';create.textContent='+ Nuovo movimento';create.disabled=!!message||accountingAssigning;create.onclick=()=>void openAccountingMovementEditor(null);
- const selectInvoice=document.createElement('button');selectInvoice.type='button';selectInvoice.textContent='Fattura corrente: '+(accountingCurrentInvoiceCaption||'nessuna');selectInvoice.disabled=!!message;selectInvoice.onclick=()=>void openAccountingInvoicePicker();
+ const selectInvoice=document.createElement('button');selectInvoice.type='button';selectInvoice.textContent='Fattura corrente: '+(accountingCurrentInvoiceCaption||'nessuna');selectInvoice.title='Se selezionata, i comandi Attribuisci collegano anche la fattura ai movimenti compatibili.';selectInvoice.disabled=!!message;selectInvoice.onclick=()=>void openAccountingInvoicePicker();
  commands.append(create,selectInvoice,assign,assignOther,destination);actionCell.append(commands);
  const actionRow=document.createElement('tr');actionRow.append(actionCell);
  for(const label of ['Data','Descrizione','Entrate','Uscite','Banca','Conto','Codice commessa','Fattura','Azioni']){

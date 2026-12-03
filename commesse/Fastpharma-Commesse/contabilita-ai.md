@@ -1,4 +1,4 @@
-# Contabilità generale — bootstrap AI universale per la Prima Nota (V1.17)
+# Contabilità generale — bootstrap AI universale per la Prima Nota (V1.18)
 
 ## Importazione diretta fatture fiscali (V4.18.0)
 
@@ -31,6 +31,10 @@ Dopo aver attribuito i movimenti in Contabilità generale, aprire la commessa in
 ## Filtro fatture Da attribuire (V4.21.3)
 
 In Fatture Emesse e Fatture ricevute il filtro Commessa offre sempre la voce **Da attribuire**, anche quando nessuna fattura è ancora da attribuire. Selezionarla per vedere soltanto i documenti con codice interno `Da attribuire`; dopo l'assegnazione dell'ultimo documento il filtro resta selezionato e la griglia è vuota. Nessuna modifica agli archivi o alla procedura di attribuzione.
+
+## Attribuzione combinata commessa e fattura (V4.24.2/4.24.3)
+
+V4.24.2 autonomo / V4.24.3 integrato: entrambi i pulsanti Attribuisci alla commessa selezionata e Attribuisci ad una commessa compilano anche fattura_id per tutti i movimenti selezionati se è impostata una fattura corrente. La conferma esplicita indica la fattura e l'eventuale sostituzione di collegamenti esistenti. Se non è impostata alcuna fattura, i collegamenti esistenti sono preservati. La fattura deve esistere, avere la stessa valuta dei movimenti, essere emessa per entrate o ricevuta per uscite, e risultare attribuita alla commessa di destinazione oppure Da attribuire. Se un movimento non è compatibile o non è disponibile, l'intera attribuzione è respinta senza scritture parziali. Non modifica la fattura stessa né la sua commessa, non certifica il pagamento, non cambia i contratti MCP. Per storni o note di credito con segno atipico usare la modifica individuale dopo verifica.
 
 ## Movimenti manuali e fattura corrente (V4.24)
 
