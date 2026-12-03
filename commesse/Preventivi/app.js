@@ -1,7 +1,7 @@
 "use strict";
 // Demo only. GitHub Pages hosts this static frontend; the authorized API URL is configured explicitly.
 // No Neon credentials, company identity tokens or internal secrets in the frontend.
-const APP_VERSION="1.10.2";
+const APP_VERSION="1.10.3";
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -951,6 +951,8 @@ function renderTemplateForm(){
   $("templateMode").textContent=item?"Modifica capitolo dell'archivio":"Nuovo capitolo";
   $("templateSave").textContent=item?"Salva modifiche":"Crea capitolo";
   $("templateStatus").disabled=!item;
+  $("templateDelete").disabled=!item||chapterTemplates.length<=1;
+  $("templateDelete").title=chapterTemplates.length===1?"L'ultimo capitolo può essere disattivato, ma non cancellato.":"";
   $("templateStatus").textContent=item?.active?"Disattiva capitolo":"Riattiva capitolo";
   templateBaseline=JSON.stringify(readTemplate());
   renderTemplateList();
@@ -1011,6 +1013,30 @@ async function toggleTemplateStatus(){
     json("PUT",{companyId,active:next}));
   await refreshChapterTemplates();
   status(next?"Capitolo riattivato.":"Capitolo disattivato nell'archivio.");
+}
+async function deleteTemplate(){
+  const item=selectedTemplate();
+  if(!item)throw Error("Seleziona un capitolo");
+  if(issuerIsDirty()||creatingIssuer)throw Error("Salva prima l'emittente");
+  if(chapterTemplates.length<=1)throw Error("L'ultimo capitolo può essere disattivato, ma non cancellato.");
+  if(!viewConfirm("Cancellare definitivamente dall'archivio il capitolo «"+item.title+"»? I capitoli già inseriti nei documenti e le revisioni rimarranno invariati. Le modifiche non salvate a questo capitolo saranno scartate."))return;
+  const issuer=companyId;
+  $("templateDelete").disabled=true;
+  try{
+    // Warm up through an idempotent read; do not retry the destructive request.
+    await request("/api/chapter-templates?companyId="+encodeURIComponent(issuer)+"&includeInactive=true");
+    if(companyId!==issuer||templateId!==item.id)throw Error("Selezione cambiata: ripetere l'operazione.");
+    await request("/api/chapter-templates/"+encodeURIComponent(item.id)+"?companyId="+encodeURIComponent(issuer),{method:"DELETE"});
+    if(companyId===issuer){
+      templateId="";
+      await refreshChapterTemplates();
+      $("chapterToInsert").innerHTML=chapterTemplates.filter(x=>x.active).map(c=>
+        '<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.title)+'</option>').join("");
+      status("Capitolo cancellato dall'archivio. I documenti esistenti non sono stati modificati.");
+    }
+  }finally{
+    $("templateDelete").disabled=!selectedTemplate()||chapterTemplates.length<=1;
+  }
 }
 function renderQuoteChapterSummary(){
   $("chapterCurrentQuote").textContent=quote
@@ -2086,6 +2112,7 @@ $("templateNew").onclick=()=>guard(async()=>{
   newTemplate();
 });
 $("templateStatus").onclick=()=>guard(toggleTemplateStatus);
+$("templateDelete").onclick=()=>guard(deleteTemplate);
 $("templateShowInactive").onchange=renderTemplateList;
 $("tabIssuer").onclick=()=>showStep("general");
 $("tabChapters").onclick=()=>showStep("chapters");
