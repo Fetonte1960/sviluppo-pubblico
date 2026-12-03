@@ -1,4 +1,8 @@
-# Contabilità generale — bootstrap AI universale per la Prima Nota (V1.24)
+# Contabilità generale — bootstrap AI universale per la Prima Nota (V1.25)
+
+## Costi ricavi e Margini (solo autonomo)
+
+**Commesse autonomo 4.27.0 / Servizio 1.4.2 (TEST, 03/12/2026):** in Generale > Documenti PDF, il pulsante **Costi ricavi e Margini** è abilitato solo con commessa selezionata. Apre una finestra HTML in sola lettura con situazione previsionale (ricavo contrattuale previsto, budget, affidato, costo finale stimato, margine e percentuale), fatturato netto e margine sul fatturato per valuta, incassi, pagamenti, saldo e residui documentali. I tre checkbox includono/escludono dettagli budget/preventivi/affidamenti/extra, fatture ricevute/emesse, movimenti; il riepilogo resta sempre visibile. Genera PDF A4 orizzontale, copia HTML/testo per Word, aggiorna anteprima e chiudi. PDF e anteprima usano lo stesso modello server; impronta SHA-256 rifiuta la stampa se i dati sono cambiati. Tutte le query osservano uno snapshot PostgreSQL in sola lettura. Fatture e movimenti dal solo archivio generale filtrato per commessa, ID originali, note di credito negative nei totali economici, residui ordinari non compensati, valute separate; nessuna attribuzione inventata alle lavorazioni. Dati mancanti o anomalie segnalati, gli importi registrati non certificano la situazione effettiva. Il modello Excel non viene importato. Nessuna modifica ad archivi, schema o dati. **Disponibile solo in autonomo; integrato 0.7.8 / 4.25.1 / 1.4.0 e Windows invariati.**
 
 ## Contabilità unica per commessa (solo autonomo)
 

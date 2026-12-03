@@ -369,7 +369,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 (function(){
 'use strict';
 const integrated=document.documentElement.dataset.integrated==='true';
-const UI_VERSION=integrated?'4.26.1':'4.26.0';
+const UI_VERSION=integrated?'4.27.1':'4.27.0';
 const pages=JSON.parse(document.getElementById('screens').textContent);
 // Archivio originale ricevuto: non convertirne le proposte in requisiti approvati.
 const originalClientAnalysis=JSON.parse(document.getElementById('client-analysis-original').textContent);
@@ -653,7 +653,7 @@ function syncDocumentActions(){
  for(const button of view.querySelectorAll('[data-pdf-document]')){
   button.disabled=!selected;
   button.title=selected
-   ?'Prepara e stampa il contratto con il PDF originale del preventivo archiviato'
+   ?(button.dataset.pdfDocument==='margini'?'Report economico e finanziario della commessa selezionata':'Prepara e stampa il contratto con il PDF originale del preventivo archiviato')
    :'Seleziona prima una commessa nella griglia Generale';
  }
  const panel=view.querySelector('#contract-sources');
@@ -766,6 +766,97 @@ async function downloadContractPdf(draft){
   contractStatus('PDF non disponibile: '+error.message,true);
  }finally{if(button.isConnected)button.disabled=false;}
 }
+
+async function openCostiRicaviMargini(id){
+ const dialog=document.createElement('dialog');dialog.className='registry-financial-dialog';
+ dialog.style.cssText='width:min(1360px,96vw);max-width:96vw;max-height:92vh;overflow:auto';
+ const top=document.createElement('h2');top.textContent='Costi ricavi e Margini';
+ const tools=document.createElement('div');tools.className='registry-financial-tools';
+ const button=label=>{const b=document.createElement('button');b.type='button';b.textContent=label;return b;};
+ const pdf=button('Genera PDF'),copy=button('Copia negli appunti'),refresh=button('Aggiorna anteprima'),close=button('Chiudi');
+ const status=document.createElement('p');status.setAttribute('role','status');
+ const switches=document.createElement('div');switches.className='registry-financial-tools';
+ const filters={};
+ for(const [key,label] of [['preventivi','Includi preventivi e affidamenti'],['fatture','Includi dettaglio fatture'],['movimenti','Includi dettaglio movimenti']]){
+  const check=document.createElement('input');check.type='checkbox';check.checked=true;filters[key]=check;
+  const field=document.createElement('label');field.append(check,document.createTextNode(label));switches.append(field);
+  check.onchange=()=>render();
+ }
+ const content=document.createElement('div');content.className='registry-financial-content';
+ tools.append(pdf,copy,refresh,close);dialog.append(top,tools,switches,status,content);document.body.append(dialog);
+ close.onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+ let report=null,loading=false;
+ const text=(tag,value,parent=content)=>{const e=document.createElement(tag);e.textContent=value;parent.append(e);return e;};
+ function render(){
+  content.replaceChildren();if(!report)return;
+  const s=report.scheda;
+  text('h2','FASTPHARMA / COSTI, RICAVI E MARGINI');text('h3',s.codice+' — '+s.cliente);
+  text('p',s.titolo+' | Stato: '+s.stato+' | Preventivo: '+s.preventivo+' | Report: '+s.data);
+  function block(b){
+   text('h3',b.titolo);
+   if(!b.righe.length)text('p','Nessun elemento registrato.');
+   else{
+    const grid=accountingGrid(b.colonne,b.righe,x=>x);
+    grid.querySelectorAll('tbody tr').forEach(tr=>b.numeriche.forEach(i=>{if(tr.cells[i])tr.cells[i].style.textAlign='right';}));
+    grid.querySelectorAll('td').forEach(td=>{td.style.whiteSpace='normal';td.style.overflowWrap='anywhere';});
+    content.append(grid);
+   }
+   if(b.nota)text('p',b.nota);
+  }
+  s.blocchi.filter(b=>b.gruppo==='riepilogo').forEach(block);
+  text('h3','Avvertenze');s.note.forEach(n=>text('p',n));
+  s.blocchi.filter(b=>b.gruppo!=='riepilogo'&&filters[b.gruppo]?.checked).forEach(block);
+ }
+ async function load(){
+  if(loading)return;loading=true;pdf.disabled=copy.disabled=refresh.disabled=true;
+  status.textContent='Caricamento dei dati della commessa…';
+  try{
+   const response=await apiCall('/api/commesse/'+id+'/costi-ricavi-margini');
+   const data=await response.json();if(!dialog.isConnected)return;
+   if(!data.scheda||!Array.isArray(data.scheda.blocchi)||!data.impronta)throw Error('Report non valido');
+   report=data;render();status.textContent='Anteprima aggiornata. Seleziona i dettagli da includere.';
+   pdf.disabled=copy.disabled=false;
+  }catch(e){if(dialog.isConnected){report=null;content.replaceChildren();status.textContent='Report non disponibile: '+e.message;}}
+  finally{loading=false;refresh.disabled=false;}
+ }
+ refresh.onclick=()=>void load();
+ pdf.onclick=async()=>{
+  if(!report||loading)return;
+  pdf.disabled=true;refresh.disabled=true;
+  const params=new URLSearchParams({impronta:report.impronta});
+  for(const [key,check] of Object.entries(filters)){params.set(key,String(check.checked));check.disabled=true;}
+  status.textContent='Generazione PDF…';
+  try{
+   const response=await apiCall('/api/commesse/'+id+'/costi-ricavi-margini/pdf?'+params);
+   const blob=await response.blob();if(!blob.type.includes('pdf'))throw Error('Il server non ha restituito un PDF');
+   const url=URL.createObjectURL(blob),a=document.createElement('a');
+   a.href=url;a.download='Costi-ricavi-margini-'+report.scheda.codice.replace(/[^a-zA-Z0-9-]/g,'')+'.pdf';
+   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+   status.textContent='PDF generato con i dettagli selezionati.';
+  }catch(e){status.textContent='PDF non disponibile: '+e.message;}
+  finally{pdf.disabled=false;refresh.disabled=false;Object.values(filters).forEach(x=>x.disabled=false);}
+ };
+ copy.onclick=async()=>{
+  if(!report)return;
+  const plain=Array.from(content.children).map(el=>el.querySelector('table')?Array.from(el.querySelectorAll('tr')).map(tr=>Array.from(tr.cells).map(c=>c.textContent).join('\t')).join('\n'):el.textContent).join('\n\n');
+  const clone=content.cloneNode(true);
+  for(const table of clone.querySelectorAll('table')){
+   table.style.cssText='border-collapse:collapse;width:100%;font-size:10pt';
+   for(const cell of table.querySelectorAll('th,td'))cell.style.cssText+=';border:1px solid #b8c5d0;padding:5px;';
+   for(const th of table.querySelectorAll('th'))th.style.backgroundColor='#e8eef4';
+  }
+  try{
+   if(navigator.clipboard?.write&&typeof ClipboardItem!=='undefined'){
+    try{await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([clone.innerHTML],{type:'text/html'}),'text/plain':new Blob([plain],{type:'text/plain'})})]);}
+    catch(_){await navigator.clipboard.writeText(plain);}
+   }else if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(plain);
+   else{const tmp=document.createElement('textarea');tmp.value=plain;dialog.append(tmp);tmp.select();const ok=document.execCommand('copy');tmp.remove();if(!ok)throw Error('Copia non disponibile');}
+   status.textContent='Report copiato negli appunti.';
+  }catch(e){status.textContent='Copia non riuscita: '+e.message;}
+ };
+ await load();
+}
+
 function buildDocumentActions(){
  const section=document.createElement('section');section.className='document-actions';
  const heading=document.createElement('h2');heading.textContent='Documenti PDF';
@@ -779,7 +870,9 @@ function buildDocumentActions(){
   panel.hidden=!panel.hidden;
   if(!panel.hidden)await readContractSource();
  };
- buttons.append(button);
+ const report=document.createElement('button');report.type='button';report.dataset.pdfDocument='margini';report.textContent='Costi ricavi e Margini';report.disabled=true;
+ report.onclick=()=>{if(currentProjectId)void openCostiRicaviMargini(currentProjectId);};
+ buttons.append(button,report);
  const hint=document.createElement('p');hint.className='document-hint';
  hint.textContent='Stampa contratto A4 con la copia originale della stampa Preventivi archiviata in Neon.';
  const panel=document.createElement('div');panel.id='contract-sources';
