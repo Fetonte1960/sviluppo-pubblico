@@ -1,7 +1,7 @@
 "use strict";
 // Demo only. GitHub Pages hosts this static frontend; the authorized API URL is configured explicitly.
 // No Neon credentials, company identity tokens or internal secrets in the frontend.
-const APP_VERSION="1.10.1";
+const APP_VERSION="1.10.2";
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -55,11 +55,20 @@ function applyProjectPresentation(){
  if(!projectMode)return;
  document.documentElement.dataset.presentation="progetti";
  document.title=viewText(document.title);
- for(const id of ["tabQuote","tabPrices","bimCadNext"]){
+ for(const id of ["tabQuote","tabPrices","bimCadNext","manageIssuer",
+                  "issuerApplyToQuote","quoteDirection"]){
   const element=$(id);if(!element)continue;
   element.hidden=true;element.setAttribute("aria-hidden","true");
   if("disabled" in element)element.disabled=true;
  }
+ // In the project phase the quote lifecycle, pricing, printing and revision
+ // controls must not be presented, even though their archived data remains.
+ const directionSelector=document.querySelector(".header-mode");
+ if(directionSelector)directionSelector.hidden=true;
+ const commercial=document.querySelector(".general-document-actions");
+ if(commercial)commercial.hidden=true;
+ const issuerDialog=$("issuerDialog");
+ if(issuerDialog?.open)issuerDialog.close();
  // These nodes contain business-authored titles, descriptions and names:
  // never rewrite their contents merely to change the UI's vocabulary.
  const dataRoots="#quoteList,#templateList,#issuerCards,#bimCadGrid,"+
@@ -296,8 +305,19 @@ let commesseOptions=[];
 let quoteDirection = "emessi";
 const issuerMode = c => c?.nostraOrganizzazione === false ? "ricevuti" : "emessi";
 const quoteMode = q => q?.nostraOrganizzazione === false ? "ricevuti" : "emessi";
-function availableIssuers(){return companies.filter(c=>issuerMode(c)===quoteDirection)}
+// The persisted snapshot determines whether the document was issued/received.
+// Projects additionally require an issuer currently registered as one of ours.
+// The same archive and API continue to serve the normal quotation mode.
+function projectEligibleQuote(q){
+  if(!q||q.nostraOrganizzazione===false)return false;
+  const issuer=companies.find(c=>c.id===q.companyId);
+  return Boolean(issuer&&issuer.nostraOrganizzazione!==false);
+}
+function availableIssuers(){
+  return companies.filter(c=>issuerMode(c)===(projectMode?"emessi":quoteDirection));
+}
 function updateModeControls(){
+  if(projectMode)quoteDirection="emessi";
   const incoming=quoteDirection==="ricevuti";
   $("quoteDirection").value=quoteDirection;
   $("crmRecipientWrap").hidden=incoming;
@@ -321,6 +341,10 @@ function updateModeControls(){
     (incoming && !ours.length);
 }
 async function changeQuoteDirection(next){
+  if(projectMode){
+    $("quoteDirection").value="emessi";
+    return; // Projects cannot be switched to received quotations.
+  }
   if(next!=="emessi" && next!=="ricevuti")return;
   if(next===quoteDirection)return;
   if((quote || creatingIssuer || issuerIsDirty() || recipientIsDirty()) &&
@@ -551,9 +575,9 @@ async function recordCrmNote(created){
 function syncQuoteTabs(){
   const hasQuote=Boolean(quote);
   for(const id of ["tabChapters","tabBimCad","tabQuote","tabPrices"]){
-    const tab=$(id);
-    tab.disabled=!hasQuote;
-    tab.setAttribute("aria-disabled",String(!hasQuote));
+    const tab=$(id), blocked=projectMode&&(id==="tabQuote"||id==="tabPrices");
+    tab.disabled=!hasQuote||blocked;
+    tab.setAttribute("aria-disabled",String(!hasQuote||blocked));
   }
   $("closeQuote").disabled=!hasQuote;
   // Quote-specific actions are unavailable until a quotation is opened.
@@ -878,7 +902,12 @@ async function saveCommessaLink(){
 }
 async function chooseIssuer(next, allowHistoric=false){
   const selectedCompany=companies.find(c=>c.id===next);
-  if(!selectedCompany || (issuerMode(selectedCompany)!==quoteDirection && !allowHistoric))return;
+  if(!selectedCompany)return;
+  // Even historical issuer switching cannot introduce an external emitter
+  // into the project workflow; received quotations remain available normally.
+  if(projectMode&&issuerMode(selectedCompany)!=="emessi")
+    throw Error("In Progetti l'emittente deve essere una nostra organizzazione.");
+  if(issuerMode(selectedCompany)!==quoteDirection && !allowHistoric)return;
   // An issuer master can be reclassified later; a historical quotation retains
   // its captured direction and must remain openable from the archive.
   if(allowHistoric && !Array.from($("company").options).some(x=>x.value===next))
@@ -1179,7 +1208,7 @@ window.addEventListener("message",event=>{void onBimCadMessage(event)});
 
 function showStep(which,force=false){
   // Hidden financial steps must not be reachable via buttons or code paths
-  // in the isolated project-presentation mode, even with force=true.
+  // in project-presentation mode, even with force=true.
   if(projectMode&&(which==="quote"||which==="prices")){
     return false;
   }
@@ -1228,7 +1257,8 @@ function showStep(which,force=false){
 }
 
 function renderQuoteArchive(){
-  const visible=allQuotes.filter(q=>quoteMode(q)===quoteDirection);
+  const visible=allQuotes.filter(q=>quoteMode(q)===quoteDirection &&
+    (!projectMode||projectEligibleQuote(q)));
   $("quoteList").innerHTML=visible.map(q=>
     '<tr data-quote-row="'+escapeHtml(q.id)+'" aria-selected="'+(quote?.id===q.id)+'">'+
     '<td><b>'+escapeHtml(q.reference)+'</b></td>'+
@@ -1246,8 +1276,8 @@ function renderQuoteArchive(){
     '</td></tr>').join("")||
     '<tr><td colspan="7" class="empty">'+
       viewText("Nessun preventivo disponibile per questo emittente.")+'</td></tr>';
-  $("demoInfo").textContent=allQuotes.filter(q=>quoteMode(q)===quoteDirection).length+
-    " preventivi "+quoteDirection+" · "+(companyId
+  $("demoInfo").textContent=visible.length+
+    (projectMode?" progetti · ":" preventivi "+quoteDirection+" · ")+(companyId
       ? (companies.find(c=>c.id===companyId)?.details.name||"—")
       : "Seleziona un emittente")+
     (accessMeta?.storage==="postgres"?" · Neon":" · DEMO");
@@ -1698,8 +1728,13 @@ function closeCurrentQuote(){
   status("Preventivo chiuso. Selezionane uno dalla scheda Generale.");
 }
 async function openQuote(id){
+  // Validate the actual server response, not only the archive row: this also
+  // closes deep-link/programmatic access to documents received from outside.
+  const opened=await request("/api/quotes/"+id+"?companyId="+companyId);
+  if(projectMode&&!projectEligibleQuote(opened))
+    throw Error("Questo documento non è un progetto della nostra organizzazione.");
   const previousId=quote?.id;
-  quote=await request("/api/quotes/"+id+"?companyId="+companyId);
+  quote=opened;
   if(previousId!==id){
     if(bimCadOpen&&bimCadOpen.quoteId!==id){
       if(bimCadWindow&&!bimCadWindow.closed)bimCadWindow.close();
@@ -1774,6 +1809,7 @@ async function refreshReceivedPdf(){
   }catch(err){host.textContent="Impossibile consultare i PDF originali: "+err.message;}
 }
 async function uploadReceivedPdf(){
+  if(projectMode)throw Error("L'acquisizione dei preventivi ricevuti non è disponibile in Progetti.");
   if(!quote || quote.nostraOrganizzazione!==false)
     throw Error("Apri un preventivo ricevuto.");
   const file=$("receivedPdfFile").files?.[0];
@@ -1804,6 +1840,7 @@ async function downloadStoredPdf(id,fileName){
   savePdfToBrowser(pdf,fileName);
 }
 async function downloadPdf(revision){
+  if(projectMode)throw Error("Le stampe commerciali non sono disponibili in Progetti.");
   if(!quote)throw Error("Apri un preventivo.");
   const currentKey=printRequestKey(revision);
   if(!lastPrintRequest||lastPrintRequest.key!==currentKey)
@@ -1831,6 +1868,7 @@ async function downloadPdf(revision){
 }
 
 async function pricePreview(){
+  if(projectMode)throw Error("L'aggiornamento prezzi non è disponibile in Progetti.");
   await save();
   const plan=await request("/api/quotes/"+quote.id+"/price-preview?companyId="+companyId);
   if(!plan.preview.changes.length){viewAlert("Nessuna differenza. Prezzi manuali bloccati invariati.");return}
@@ -1919,7 +1957,10 @@ $("infoVersion").textContent="V"+APP_VERSION;
 applyProjectPresentation();
 $("infoButton").onclick=()=>$("infoDialog").showModal();
 $("closeInfo").onclick=()=>$("infoDialog").close();
-$("manageIssuer").onclick=()=>$("issuerDialog").showModal();
+$("manageIssuer").onclick=()=>{
+  if(projectMode)return;
+  $("issuerDialog").showModal();
+};
 $("closeIssuer").onclick=()=>$("issuerDialog").close();
 $("openContacts").onclick=openContactsLegacy;
 $("loadFromContacts").onclick=loadFromContacts;
@@ -1983,6 +2024,7 @@ $("issuerLogoClear").onclick=()=>{
   updateIssuerLogoPreview();
 };
 $("issuerApplyToQuote").onclick=()=>guard(async()=>{
+  if(projectMode)throw Error("Gestione emittente riservata alla modalità Preventivi.");
   if(!quote)throw Error("Seleziona un preventivo.");
   if(creatingIssuer||issuerIsDirty())
     throw Error("Salva prima le modifiche all'anagrafica emittente.");
@@ -2066,6 +2108,8 @@ $("bimCadGrid").onclick=e=>{
 $("reload").onclick=()=>guard(refresh);
 $("closeQuote").onclick=closeCurrentQuote;
 $("newQuote").onclick=()=>guard(async()=>{
+  if(projectMode&&(quoteDirection!=="emessi"||issuerMode(issuerSelected())!=="emessi"))
+    throw Error("Un progetto può essere creato solo dalla nostra organizzazione.");
   if(creatingIssuer||issuerIsDirty())
     throw Error("Salva o annulla le modifiche dell'emittente.");
   if(!companyId)throw Error("Seleziona un emittente in Gestione emittenti.");
@@ -2116,6 +2160,8 @@ $("quoteList").onclick=e=>{
     throw Error("Salva le anagrafiche prima di aprire un preventivo");
   const choice=allQuotes.find(x=>x.id===b.dataset.open);
   if(!choice)throw Error("Preventivo non trovato");
+  if(projectMode&&!projectEligibleQuote(choice))
+    throw Error("I documenti ricevuti non sono accessibili dalla modalità Progetti.");
   if(choice.companyId!==companyId){
     await chooseIssuer(choice.companyId,true);
     if(companyId!==choice.companyId)return; // issuer switch cancelled
@@ -2322,26 +2368,42 @@ $("sectionList").onclick=e=>guard(async()=>{
   await openQuote(quote.id);
   showTool("section");
 });
-$("save").onclick=()=>guard(save);
-$("revision").onclick=()=>guard(async()=>{await save();await request("/api/quotes/"+quote.id+
-  "/revisions",json("POST",{companyId,reason:"Revisione manuale"}));await openQuote(quote.id)});
-$("previewPrices").onclick=()=>guard(pricePreview);
+// Commercial actions remain available to Preventivi and unavailable to
+// Progetti. save() itself stays shared: chapter/BIM operations depend on it.
+function ensureCommercialMode(){
+  if(projectMode)throw Error("Operazione commerciale non disponibile in Progetti.");
+}
+$("save").onclick=()=>guard(async()=>{ensureCommercialMode();await save();});
+$("revision").onclick=()=>guard(async()=>{
+  ensureCommercialMode();await save();
+  await request("/api/quotes/"+quote.id+
+  "/revisions",json("POST",{companyId,reason:"Revisione manuale"}));
+  await openQuote(quote.id);
+});
+$("previewPrices").onclick=()=>guard(async()=>{ensureCommercialMode();await pricePreview();});
 $("printSaveSetup").onclick=()=>guard(async()=>{
+  ensureCommercialMode();
   if(!quote)throw Error("Seleziona un preventivo da configurare.");
   await save();
   status("Impostazioni di stampa salvate sul preventivo.");
 });
-$("pdf").onclick=()=>guard(async()=>{await save();await downloadPdf()});
+$("pdf").onclick=()=>guard(async()=>{ensureCommercialMode();await save();await downloadPdf();});
 $("receivedPdfUpload").onclick=()=>guard(uploadReceivedPdf);
 $("receivedPdfList").onclick=e=>guard(async()=>{
+  if(projectMode)throw Error("Preventivi ricevuti non disponibili in Progetti.");
   const b=e.target.closest("[data-received-download]");
   if(!b||!quote)return;
   const blob=await request("/api/received-pdf/"+b.dataset.receivedDownload+
     "/pdf?companyId="+companyId);
   savePdfToBrowser(blob,b.dataset.receivedName);
 });
-$("revisions").onclick=e=>{const b=e.target.closest("[data-historic]");if(b)guard(()=>downloadPdf(Number(b.dataset.historic)))};
+$("revisions").onclick=e=>{
+  if(projectMode)return;
+  const b=e.target.closest("[data-historic]");
+  if(b)guard(()=>downloadPdf(Number(b.dataset.historic)));
+};
 $("printedArchiveList").onclick=e=>guard(async()=>{
+  if(projectMode)throw Error("Archivio delle stampe commerciali non disponibile in Progetti.");
   const download=e.target.closest("[data-print-download]");
   if(download){
     await downloadStoredPdf(download.dataset.printDownload,
