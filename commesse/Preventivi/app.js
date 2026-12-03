@@ -1,7 +1,7 @@
 "use strict";
 // Demo only. GitHub Pages hosts this static frontend; the authorized API URL is configured explicitly.
 // No Neon credentials, company identity tokens or internal secrets in the frontend.
-const APP_VERSION="1.9.9";
+const APP_VERSION="1.10.0";
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -19,7 +19,101 @@ function checkApiOrigin(){
 }
 const accessClientId="fastpharma-preventivi";
 const accessTransactionKey="fastpharma.preventivi.pkce.v1";
+// Standalone-only launch parameter: ?progetti (also ?modalita=progetti).
+// Never introduce a second data store or activate this view inside Gestionale.
+const projectMode=!integratedMode&&(()=>{
+ const params=new URLSearchParams(location.search);
+ if((params.has("progetti")&&!["0","false","no"].includes(
+   String(params.get("progetti")).toLowerCase()))||
+   ["progetti"].includes(String(params.get("modalita")||params.get("mode")||"").toLowerCase()))
+   return true;
+ // Preserve the launch choice across the external OIDC redirect, whose
+ // registered redirect_uri cannot contain custom query parameters.
+ if(params.has("code")||params.has("error")){
+  try{return JSON.parse(sessionStorage.getItem(accessTransactionKey)||"null")
+    ?.presentation==="progetti";}catch{return false;}
+ }
+ return false;
+})();
 const accessRedirect=integratedMode?location.origin+"/preventivi/":location.origin+location.pathname;
+// Purely presentational terminology; API paths, user-entered values and document
+// identifiers keep their original, immutable "preventivo" semantics.
+function viewText(value){
+ if(!projectMode||typeof value!=="string")return value;
+ return value.replace(/\bpreventivi\b|\bpreventivo\b/gi,word=>{
+  const plural=word.toLowerCase()==="preventivi";
+  const translated=plural?"progetti":"progetto";
+  return word===word.toUpperCase()?translated.toUpperCase():
+    word[0]===word[0].toUpperCase()?
+      translated[0].toUpperCase()+translated.slice(1):translated;
+ });
+}
+function viewConfirm(message){return window.confirm(viewText(message));}
+function viewAlert(message){window.alert(viewText(message));}
+function applyProjectPresentation(){
+ if(!projectMode)return;
+ document.documentElement.dataset.presentation="progetti";
+ document.title=viewText(document.title);
+ for(const id of ["tabQuote","tabPrices","bimCadNext"]){
+  const element=$(id);if(!element)continue;
+  element.hidden=true;element.setAttribute("aria-hidden","true");
+  if("disabled" in element)element.disabled=true;
+ }
+ // These nodes contain business-authored titles, descriptions and names:
+ // never rewrite their contents merely to change the UI's vocabulary.
+ const dataRoots="#quoteList,#templateList,#issuerCards,#bimCadGrid,"+
+  "#quoteChapterSummary,#currentQuoteHeader,#chapterCurrentQuote,"+
+  "#openedQuote,#openedRecipient,#bimCadQuoteLabel,#selectedIssuerName,"+
+  "#chosenIssuer,#company,#ownRecipient,#crmOrganization,#quoteCommessa";
+ const forbidden="script,style,noscript,code,pre,textarea";
+ function translateText(node){
+  if(node.nodeType!==3||!node.parentElement||
+     node.parentElement.closest(forbidden)||node.parentElement.closest(dataRoots))return;
+  const updated=viewText(node.nodeValue);
+  if(updated!==node.nodeValue)node.nodeValue=updated;
+ }
+ function translateElement(element){
+  if(element.nodeType!==1)return;
+  if(!element.matches(forbidden)&&!element.closest(dataRoots)){
+   for(const name of ["title","aria-label","placeholder"]){
+    if(!element.hasAttribute(name))continue;
+    const value=element.getAttribute(name),updated=viewText(value);
+    if(value!==updated)element.setAttribute(name,updated);
+   }
+   if(element.matches('input[type="button"],input[type="submit"]')&&element.hasAttribute("value")){
+    const value=element.getAttribute("value"),updated=viewText(value);
+    if(value!==updated)element.setAttribute("value",updated);
+   }
+  }
+  for(const node of element.querySelectorAll("*")){
+   if(node.matches(forbidden)||node.closest(dataRoots))continue;
+   for(const name of ["title","aria-label","placeholder"]){
+    if(!node.hasAttribute(name))continue;
+    const old=node.getAttribute(name),next=viewText(old);
+    if(old!==next)node.setAttribute(name,next);
+   }
+  }
+  const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);
+  let current;while((current=walker.nextNode()))translateText(current);
+ }
+ translateElement(document.body);
+ const observer=new MutationObserver(events=>{
+  for(const event of events){
+   if(event.type==="characterData")translateText(event.target);
+   else if(event.type==="attributes")translateElement(event.target);
+   else for(const node of event.addedNodes){
+    if(node.nodeType===3)translateText(node);
+    else if(node.nodeType===1)translateElement(node);
+   }
+  }
+ });
+ observer.observe(document.body,{subtree:true,childList:true,characterData:true,
+  attributes:true,attributeFilter:["title","aria-label","placeholder"]});
+ // In project mode the chapter editor is the final operational step.
+ const chapterHint=document.querySelector("#chapterPanel .chapter-admin-layout aside .hint");
+ if(chapterHint)chapterHint.textContent=
+  "Doppio clic sulla riga desiderata per inserirla nel progetto aperto.";
+}
 let accessToken="",accessMeta=null,localDemo=false;
 function showServiceVersion(info){
  const v=info?.serviceVersion;
@@ -27,7 +121,7 @@ function showServiceVersion(info){
  for(const id of ["serviceVersion","infoServiceVersion"])if($(id))$(id).textContent=label;
 }
 function accessFeedback(message,error=false){
- const label=$("accessStatus");label.textContent=message;
+ const label=$("accessStatus");label.textContent=viewText(message);
  label.style.color=error?"#a12727":"#36596a";
 }
 function showAccess(enabled){
@@ -83,7 +177,8 @@ async function beginAccessLogin(){
   const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier));
   sessionStorage.setItem(accessTransactionKey,JSON.stringify({
    verifier,state,redirect:accessRedirect,at:Date.now(),
-   picker:selectForCommesse?commesseNonce:null
+   picker:selectForCommesse?commesseNonce:null,
+   presentation:projectMode?"progetti":"preventivi"
   }));
   const uri=new URL(info.oidcAuthorization);
   for(const [key,value] of Object.entries({
@@ -104,7 +199,7 @@ async function completeAccessLogin(){
  sessionStorage.removeItem(accessTransactionKey);
  let t;try{t=JSON.parse(raw||"null");}catch{t=null;}
  const returned=t?.picker && t.picker===commesseNonce
-   ? "?picker=commesse&nonce="+commesseNonce : "";
+   ? "?picker=commesse&nonce="+commesseNonce : projectMode?"?progetti":"";
  history.replaceState(null,"",location.pathname+returned+location.hash);
  if(error)throw Error("FastPharma Access: "+error);
  if(!t||t.state!==params.get("state")||t.redirect!==accessRedirect||
@@ -226,7 +321,7 @@ async function changeQuoteDirection(next){
   if(next!=="emessi" && next!=="ricevuti")return;
   if(next===quoteDirection)return;
   if((quote || creatingIssuer || issuerIsDirty() || recipientIsDirty()) &&
-    !confirm("Cambiare modalità? Le modifiche non salvate al preventivo o alle anagrafiche andranno perse.")){
+    !viewConfirm("Cambiare modalità? Le modifiche non salvate al preventivo o alle anagrafiche andranno perse.")){
     $("quoteDirection").value=quoteDirection;
     return;
   }
@@ -253,7 +348,7 @@ const BIM_CAD_EDITOR_ORIGIN=new URL(BIM_CAD_EDITOR_URL).origin;
 const fmt = n => n == null ? "DA DEFINIRE" : Number(n).toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
 const value = n => n == null ? "" : n;
 const number = s => s === "" || s == null ? null : Number(s);
-function status(s, fail=false){ $("status").textContent=s; $("status").style.color=fail?"#b91c1c":"#176c57"; }
+function status(s, fail=false){ $("status").textContent=viewText(s); $("status").style.color=fail?"#b91c1c":"#176c57"; }
 async function request(url, opts={}){
   checkApiOrigin();
   if(!localDemo&&!accessToken)
@@ -303,7 +398,7 @@ async function request(url, opts={}){
   throw Error("Servizio Render non disponibile dopo più tentativi.");
 }
 const json=(method,body)=>({method,body:JSON.stringify(body)});
-async function guard(fn){try{await fn()}catch(e){status(e.message,true);alert("Operazione non completata: "+e.message)}}
+async function guard(fn){try{await fn()}catch(e){status(e.message,true);viewAlert(viewText("Operazione non completata: "+e.message))}}
 async function connect(){
   apiBase=integratedMode?defaultApiBase:$("apiBase").value.trim().replace(/\/$/,"");
   const parsed=new URL(apiBase);
@@ -478,10 +573,10 @@ function updateHeaderQuote(){
   $("infoVersion").textContent="V"+APP_VERSION;
   $("currentQuoteHeader").textContent=quote
     ? quote.reference+" · "+quote.draft.subject
-    : "Nessun preventivo aperto";
+    : viewText("Nessun preventivo aperto");
   $("currentQuoteHeader").title=quote
     ? quote.reference+" — "+quote.draft.subject
-    : "Nessun preventivo aperto";
+    : viewText("Nessun preventivo aperto");
 }
 
 const issuerFields = ["issuerName","issuerAddress","issuerTaxId","issuerContact",
@@ -634,7 +729,7 @@ function beginNewRecipient(){
   $("recipientName").focus();
 }
 async function chooseRecipient(nextId){
-  if(recipientIsDirty()&&!confirm("Il destinatario ha modifiche non salvate. Scartarle?")){
+  if(recipientIsDirty()&&!viewConfirm("Il destinatario ha modifiche non salvate. Scartarle?")){
     $("recipientSelect").value=recipientId||"";return;
   }
   recipientId=recipients.some(r=>r.id===nextId)?nextId:"";
@@ -644,7 +739,7 @@ async function chooseRecipient(nextId){
 async function openCrmImport(){
   if(issuerIsDirty()||creatingIssuer)
     throw Error("Salva prima l'anagrafica emittente");
-  if(recipientIsDirty()&&!confirm("Scartare le modifiche non salvate al destinatario?"))return;
+  if(recipientIsDirty()&&!viewConfirm("Scartare le modifiche non salvate al destinatario?"))return;
   $("contattiImportPanel").hidden=false;
   await loadCrmCandidates();
 }
@@ -664,7 +759,7 @@ async function loadCrmCandidates(){
 function chooseCrmCandidate(id){
   const item=crmCandidates.find(c=>c.sourceId===id);
   if(!item)throw Error("Selezione CRM non valida");
-  if(recipientIsDirty()&&!confirm("Scartare le modifiche non salvate al destinatario?"))return;
+  if(recipientIsDirty()&&!viewConfirm("Scartare le modifiche non salvate al destinatario?"))return;
   beginNewRecipient();
   pendingCrmImport={sourceId:item.sourceId,sourceKind:item.sourceKind};
   $("recipientName").value=item.name;
@@ -719,7 +814,7 @@ function renderGeneralQuote(){
     '<p class="hint">Apri un preventivo per vedere le stampe.</p>';
   $("openedQuote").textContent=exists
     ? quote.reference+" — "+quote.status
-    : "Nessun preventivo aperto. Creane uno oppure selezionalo dall'archivio.";
+    : viewText("Nessun preventivo aperto. Creane uno oppure selezionalo dall'archivio.");
   const r=quote?.draft?.recipient;
   $("openedRecipient").textContent=r
     ? "Destinatario registrato in questa bozza: "+r.name+
@@ -787,10 +882,10 @@ async function chooseIssuer(next, allowHistoric=false){
     $("company").add(new Option(selectedCompany.details.name+" (storico)",next));
   if(next===companyId && !creatingIssuer && !issuerIsDirty())return;
   if((issuerIsDirty()||recipientIsDirty()) &&
-    !confirm("Ci sono modifiche anagrafiche non salvate. Vuoi scartarle?")){
+    !viewConfirm("Ci sono modifiche anagrafiche non salvate. Vuoi scartarle?")){
       $("company").value=companyId;return;
     }
-  if(quote && next!==companyId && !confirm(
+  if(quote && next!==companyId && !viewConfirm(
     "Cambiare emittente? Eventuali modifiche non salvate al preventivo aperto verranno perse.")){
     $("company").value=companyId;return;
   }
@@ -856,7 +951,7 @@ function newTemplate(){
 function chooseTemplate(id){
   if(!chapterTemplates.some(t=>t.id===id))return false;
   if(id===templateId)return true;
-  if(templateDirty()&&!confirm("Modifiche al capitolo non salvate. Scartarle?"))return false;
+  if(templateDirty()&&!viewConfirm("Modifiche al capitolo non salvate. Scartarle?"))return false;
   templateId=id;
   renderTemplateForm();
   return true;
@@ -879,7 +974,7 @@ async function toggleTemplateStatus(){
   const item=selectedTemplate();
   if(!item)throw Error("Seleziona un capitolo");
   const next=!item.active;
-  if(!next&&!confirm("Disattivare questo capitolo nell'archivio? I preventivi esistenti non saranno modificati."))return;
+  if(!next&&!viewConfirm("Disattivare questo capitolo nell'archivio? I preventivi esistenti non saranno modificati."))return;
   await request("/api/chapter-templates/"+item.id+"/status",
     json("PUT",{companyId,active:next}));
   await refreshChapterTemplates();
@@ -890,7 +985,8 @@ function renderQuoteChapterSummary(){
     ? quote.reference+" — "+quote.draft.subject:"Nessuna bozza aperta";
   const host=$("quoteChapterSummary");
   if(!quote||!quote.draft.chapters.length){
-    host.innerHTML='<p class="chapter-preview-empty">Apri o crea un preventivo con capitoli.</p>';
+    host.innerHTML='<p class="chapter-preview-empty">'+
+      viewText("Apri o crea un preventivo con capitoli.")+'</p>';
     return;
   }
   host.innerHTML='<div class="chapter-totals-scroll"><table class="chapter-totals-table">'+
@@ -952,7 +1048,7 @@ function bimCadFeedback(text,isError=false){
 async function refreshBimCad(){
   if(!quote){
     bimCadProjects=[];
-    $("bimCadQuoteLabel").textContent="Apri prima un preventivo da Generale.";
+    $("bimCadQuoteLabel").textContent=viewText("Apri prima un preventivo da Generale.");
     $("bimCadGrid").innerHTML='<tr><td colspan="5">Nessun preventivo aperto</td></tr>';
     return;
   }
@@ -994,7 +1090,7 @@ async function createBimCad(){
 async function deleteBimCad(id){
   const row=bimCadProjects.find(p=>p.id===id);
   if(!row)throw Error("Progetto non appartenente al preventivo aperto");
-  if(!confirm("Eliminare il progetto «"+row.name+"» da questo preventivo? "+
+  if(!viewConfirm("Eliminare il progetto «"+row.name+"» da questo preventivo? "+
     "L'eliminazione è logica; le eventuali revisioni esistenti non saranno modificate."))return;
   const ids=bimCadQuoteContext();
   await request("/api/bim-cad/projects/"+encodeURIComponent(id)+"?"+
@@ -1021,7 +1117,7 @@ function openBimCad(id){
       bimCadFeedback("Il progetto è già aperto. Usa la finestra BIM-CAD esistente.");
       return;
     }
-    if(!confirm("È già aperto un altro progetto BIM-CAD. Chiuderlo e passare a questo? Salva prima le modifiche."))return;
+    if(!viewConfirm("È già aperto un altro progetto BIM-CAD. Chiuderlo e passare a questo? Salva prima le modifiche."))return;
     bimCadWindow.close();
     bimCadWindow=null;
     bimCadOpen=null;
@@ -1079,6 +1175,11 @@ async function onBimCadMessage(event){
 window.addEventListener("message",event=>{void onBimCadMessage(event)});
 
 function showStep(which,force=false){
+  // Hidden financial steps must not be reachable via buttons or code paths
+  // in the isolated project-presentation mode, even with force=true.
+  if(projectMode&&(which==="quote"||which==="prices")){
+    return false;
+  }
   if(which!=="general"&&!quote){
     status("Crea o apri un preventivo da Generale prima di utilizzare questa scheda.",true);
     return false;
@@ -1135,10 +1236,13 @@ function renderQuoteArchive(){
     '<td>'+escapeHtml(q.revisions)+'</td>'+
     '<td><button type="button" data-open="'+escapeHtml(q.id)+'">Apri</button>'+
     '<button type="button" class="button-danger" data-delete-quote="'+escapeHtml(q.id)+
-    '" disabled aria-disabled="true" title="Cancellazione preventivi disattivata per sicurezza">Cancella (disattivato)</button>'+
+    '" disabled aria-disabled="true" title="'+
+      viewText("Cancellazione preventivi disattivata per sicurezza")+
+      '">Cancella (disattivato)</button>'+
     (selectForCommesse && q.nostraOrganizzazione!==false?'<button type="button" data-pick-commesse="'+escapeHtml(q.id)+'">Usa in Commesse</button>':'')+
     '</td></tr>').join("")||
-    '<tr><td colspan="7" class="empty">Nessun preventivo disponibile per questo emittente.</td></tr>';
+    '<tr><td colspan="7" class="empty">'+
+      viewText("Nessun preventivo disponibile per questo emittente.")+'</td></tr>';
   $("demoInfo").textContent=allQuotes.filter(q=>quoteMode(q)===quoteDirection).length+
     " preventivi "+quoteDirection+" · "+(companyId
       ? (companies.find(c=>c.id===companyId)?.details.name||"—")
@@ -1258,7 +1362,7 @@ function showTool(mode){
   const mapping={chapter:"toolChapter",group:"toolGroup",materials:"toolMaterials",section:"toolSection",
     line:"toolLine",image:"toolImage",editLine:"toolEditLine"};
   if(!mapping[mode])return false;
-  if(mode!==toolMode&&lineEditDirty()&&!confirm(
+  if(mode!==toolMode&&lineEditDirty()&&!viewConfirm(
      "La voce contiene modifiche non salvate. Scartarle?"))return false;
   toolMode=mode;
   for(const [key,id] of Object.entries(mapping))$(id).hidden=key!==mode;
@@ -1485,7 +1589,7 @@ function renderQuote(){
 function selectLine(id){
   const line=lineById(id);
   if(!line)return;
-  if(lineEditDirty()&&!confirm("Scartare le modifiche alla voce selezionata?"))return;
+  if(lineEditDirty()&&!viewConfirm("Scartare le modifiche alla voce selezionata?"))return;
   selectedLineId=id;
   if(!showTool("editLine"))return;
   $("editingLineTitle").textContent=line.code+" — "+line.description+" ("+line.unit+")";
@@ -1585,7 +1689,7 @@ function clearOpenedQuote(){
 }
 function closeCurrentQuote(){
   if(!quote)return;
-  if(!confirm("Chiudere il preventivo "+quote.reference+
+  if(!viewConfirm("Chiudere il preventivo "+quote.reference+
       "? Le modifiche non salvate e gli eventuali disegni BIM-CAD ancora aperti andranno persi."))return;
   clearOpenedQuote();
   status("Preventivo chiuso. Selezionane uno dalla scheda Generale.");
@@ -1726,9 +1830,9 @@ async function downloadPdf(revision){
 async function pricePreview(){
   await save();
   const plan=await request("/api/quotes/"+quote.id+"/price-preview?companyId="+companyId);
-  if(!plan.preview.changes.length){alert("Nessuna differenza. Prezzi manuali bloccati invariati.");return}
+  if(!plan.preview.changes.length){viewAlert("Nessuna differenza. Prezzi manuali bloccati invariati.");return}
   const description=plan.preview.changes.map(c=>c.description+": "+fmt(c.before)+" → "+fmt(c.after)).join("\n");
-  if(!confirm("Confermi una NUOVA REVISIONE con questi aggiornamenti?\n\n"+description+
+  if(!viewConfirm("Confermi una NUOVA REVISIONE con questi aggiornamenti?\n\n"+description+
     "\n\nTotale prima: "+fmt(plan.preview.previousTotal)+"\nTotale dopo: "+fmt(plan.preview.proposedTotal)))return;
   await request("/api/quotes/"+quote.id+"/apply-prices",json("POST",{
     companyId,confirmationToken:plan.confirmationToken}));await openQuote(quote.id);
@@ -1802,13 +1906,14 @@ $("externalAdd").onclick=()=>guard(addExternal);
 $("externalList").onclick=e=>guard(async()=>{
   const b=e.target.closest("[data-delete-external]");
   if(!b||!quote)return;
-  if(!confirm("Rimuovere l'elemento esterno dalla bozza? Le revisioni storiche restano invariate."))return;
+  if(!viewConfirm("Rimuovere l'elemento esterno dalla bozza? Le revisioni storiche restano invariate."))return;
   await request("/api/quotes/"+quote.id+"/external/"+b.dataset.deleteExternal+
     "?companyId="+companyId,{method:"DELETE"});
   await openQuote(quote.id);
 });
 
 $("infoVersion").textContent="V"+APP_VERSION;
+applyProjectPresentation();
 $("infoButton").onclick=()=>$("infoDialog").showModal();
 $("closeInfo").onclick=()=>$("infoDialog").close();
 $("manageIssuer").onclick=()=>$("issuerDialog").showModal();
@@ -1816,7 +1921,7 @@ $("closeIssuer").onclick=()=>$("issuerDialog").close();
 $("openContacts").onclick=openContactsLegacy;
 $("loadFromContacts").onclick=loadFromContacts;
 $("exitButton").onclick=()=>{
- if(!confirm("Terminare la sessione Preventivi? Le modifiche non salvate non saranno conservate."))return;
+ if(!viewConfirm("Terminare la sessione Preventivi? Le modifiche non salvate non saranno conservate."))return;
  localStorage.removeItem("preventivi-demo-session");
  demoSession=crypto.randomUUID(); // Old in-memory session is abandoned, never deleted in CRM.
  quote=null;updateHeaderQuote();
@@ -1833,7 +1938,7 @@ $("reenter").onclick=()=>location.reload();
 $("apiBase").value=apiBase;
 $("connect").onclick=()=>guard(connect);
 $("resetDemo").onclick=()=>guard(async()=>{
-  if(!confirm("Ripristinare gli ARCHIVI DEMO ORIGINALI? Le modifiche effettuate ai dati sintetici andranno perse."))return;
+  if(!viewConfirm("Ripristinare gli ARCHIVI DEMO ORIGINALI? Le modifiche effettuate ai dati sintetici andranno perse."))return;
   await request("/api/demo/reset",json("POST",{}));await connect();
 });
 $("company").onchange=()=>guard(()=>chooseIssuer($("company").value));
@@ -1895,7 +2000,7 @@ $("crmImportResults").onclick=e=>{
   if(button)guard(()=>chooseCrmCandidate(button.dataset.crmId));
 };
 $("recipientNew").onclick=()=>guard(async()=>{
-  if(recipientIsDirty()&&!confirm("Scartare le modifiche non salvate al destinatario?"))return;
+  if(recipientIsDirty()&&!viewConfirm("Scartare le modifiche non salvate al destinatario?"))return;
   beginNewRecipient();
 });
 $("recipientCancel").onclick=renderRecipientForm;
@@ -1932,7 +2037,7 @@ $("templateList").ondblclick=e=>{
 };
 $("templateForm").onsubmit=e=>{e.preventDefault();guard(saveTemplate)};
 $("templateNew").onclick=()=>guard(async()=>{
-  if(templateDirty()&&!confirm("Scartare le modifiche non salvate?"))return;
+  if(templateDirty()&&!viewConfirm("Scartare le modifiche non salvate?"))return;
   newTemplate();
 });
 $("templateStatus").onclick=()=>guard(toggleTemplateStatus);
@@ -2013,7 +2118,7 @@ $("quoteList").onclick=e=>{
     if(companyId!==choice.companyId)return; // issuer switch cancelled
   }
   await openQuote(b.dataset.open);
-  showStep("quote");
+  showStep(projectMode?"bimCad":"quote");
 })};
 $("searchCatalog").oninput=renderCatalog;
 $("catalog").onclick=e=>guard(async()=>{
@@ -2071,7 +2176,7 @@ $("editor").onclick=e=>guard(async()=>{
     const chapter=quote.draft.chapters.find(c=>c.id===chapterButton.dataset.removeChapter);
     if(!chapter||chapter.lines.length||(chapter.groups||[]).length)
       throw Error("Puoi rimuovere solo capitoli senza gruppi e voci.");
-    if(!confirm("Rimuovere il capitolo vuoto «"+chapter.title+"» dal preventivo? L'archivio non cambia."))return;
+    if(!viewConfirm("Rimuovere il capitolo vuoto «"+chapter.title+"» dal preventivo? L'archivio non cambia."))return;
     collect();
     quote.draft.chapters=quote.draft.chapters.filter(c=>c.id!==chapter.id);
     await save();
@@ -2085,7 +2190,7 @@ $("editor").onkeydown=e=>{
   }
 };
 $("chapterFilter").onchange=()=>{
-  if(lineEditDirty()&&!confirm("Scartare le modifiche non salvate alla voce?")){
+  if(lineEditDirty()&&!viewConfirm("Scartare le modifiche non salvate alla voce?")){
     $("chapterFilter").value=lastChapterFilter;return;
   }
   lastChapterFilter=$("chapterFilter").value;
@@ -2117,7 +2222,7 @@ $("groupList").onclick=e=>guard(async()=>{
   if(!group)return;
   if(chapter.lines.some(l=>l.groupId===group.id))
     throw Error("Prima sposta tutte le voci direttamente nel capitolo o in un altro gruppo.");
-  if(!confirm("Eliminare il gruppo vuoto «"+group.title+"»?"))return;
+  if(!viewConfirm("Eliminare il gruppo vuoto «"+group.title+"»?"))return;
   await save();
   await request("/api/quotes/"+quote.id+"/chapters/"+chapter.id+"/groups/"+group.id+
       "?companyId="+companyId,{method:"DELETE"});
@@ -2181,7 +2286,7 @@ $("editLineDelete").onclick=()=>guard(async()=>{
   const id=selectedLineId;
   if(!quote||!id)throw Error("Seleziona una voce");
   const line=lineById(id);
-  if(!confirm("Rimuovere la voce «"+line.code+"» dal preventivo?"))return;
+  if(!viewConfirm("Rimuovere la voce «"+line.code+"» dal preventivo?"))return;
   selectedLineId=null;toolMode="line";
   for(const chapter of quote.draft.chapters)
     chapter.lines=chapter.lines.filter(l=>l.id!==id);
@@ -2208,7 +2313,7 @@ $("sectionAdd").onclick=()=>guard(async()=>{
 $("sectionList").onclick=e=>guard(async()=>{
   const button=e.target.closest("[data-delete-section]");
   if(!button||!quote)return;
-  if(!confirm("Rimuovere la sezione esterna dalla bozza? Le revisioni storiche restano invariate."))return;
+  if(!viewConfirm("Rimuovere la sezione esterna dalla bozza? Le revisioni storiche restano invariate."))return;
   await request("/api/quotes/"+quote.id+"/sections/"+button.dataset.deleteSection+
     "?companyId="+companyId,{method:"DELETE"});
   await openQuote(quote.id);
@@ -2250,12 +2355,12 @@ $("import").onclick=()=>guard(async()=>{
   await save();
   const result=await request("/api/quotes/"+quote.id+"/imports/"+encodeURIComponent($("batch").value),
     json("POST",{companyId,chapterId}));await openQuote(quote.id);
-  alert("Importazione: "+result.added+" inserite, "+result.skipped+" già presenti, "+
+  viewAlert("Importazione: "+result.added+" inserite, "+result.skipped+" già presenti, "+
     result.unresolved+" da verificare");
 });
 if(integratedMode){$("integratedMenuLink").hidden=false;document.querySelector(".connection-settings").hidden=true;}
 if(integratedMode){
- $("integratedMenuLink").onclick=e=>{e.preventDefault();if(confirm("Tornare al Menu generale? Le modifiche non salvate non saranno conservate."))location.assign("/fastpharma-menu");};
+ $("integratedMenuLink").onclick=e=>{e.preventDefault();if(viewConfirm("Tornare al Menu generale? Le modifiche non salvate non saranno conservate."))location.assign("/fastpharma-menu");};
 }
 const onGitHubPages=location.hostname.toLowerCase().endsWith(".github.io");
 $("resetDemo").hidden=onGitHubPages||integratedMode; // Reset is available only for private localhost testing.
