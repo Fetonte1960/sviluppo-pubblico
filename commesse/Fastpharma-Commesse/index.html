@@ -358,7 +358,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 (function(){
 'use strict';
 const integrated=document.documentElement.dataset.integrated==='true';
-const UI_VERSION=integrated?'4.24.3':'4.24.2';
+const UI_VERSION=integrated?'4.24.5':'4.24.4';
 const pages=JSON.parse(document.getElementById('screens').textContent);
 // Archivio originale ricevuto: non convertirne le proposte in requisiti approvati.
 const originalClientAnalysis=JSON.parse(document.getElementById('client-analysis-original').textContent);
@@ -1369,7 +1369,14 @@ async function openAccountingInvoicePicker(){
   dialog.append(select,save);
  }catch(e){if(dialog.isConnected)status.textContent=e.message;}
 }
+function movementDefaultProjectCode(projects,item,localId,activeId){
+ if(item)return item.codiceCommessa||'Da attribuire';
+ const local=localId?projects.find(p=>String(p.id)===String(localId)):null;
+ const active=activeId?projects.find(p=>String(p.id)===String(activeId)):null;
+ return local?.codice||active?.codice||'Da attribuire';
+}
 async function openAccountingMovementEditor(item){
+ const localProjectId=accountingAssignmentId,activeProjectId=currentProjectId;
  const dialog=movementDialog(item?'Modifica movimento #'+item.id:'Nuovo movimento');
  const status=document.createElement('p');status.setAttribute('role','status');status.textContent='Caricamento conti e fatture…';dialog.append(status);
  try{
@@ -1396,8 +1403,7 @@ async function openAccountingMovementEditor(item){
   account.value=item?String(item.contoId||''):String(virtual?.id||'');field('Banca / conto',account);
   const project=document.createElement('select');accountingOption(project,'Da attribuire','Da attribuire');
   for(const p of projects)accountingOption(project,p.codice,p.codice+' — '+p.titolo);
-  const active=projects.find(p=>Number(p.id)===currentProjectId);
-  const code=item?item.codiceCommessa:(active?.codice||'Da attribuire');
+  const code=movementDefaultProjectCode(projects,item,localProjectId,activeProjectId);
   if(code&&!Array.from(project.options).some(o=>o.value===code))accountingOption(project,code,code+' (storico)');
   project.value=code||'Da attribuire';field('Commessa',project);
   const invoice=movementInvoiceSelect(invoices,chosenInvoice);field('Fattura (facoltativa)',invoice);
@@ -1416,7 +1422,7 @@ async function openAccountingMovementEditor(item){
     dialog.close();await accountingLoadRows(true);alertDemo('Movimento salvato · ID '+result.id);
    }catch(e){if(e.status===401){dialog.close();return;}status.textContent='Salvataggio non confermato: '+e.message;submit.disabled=false;dialog.dataset.saving='false';}
   };
-  status.textContent=item?'Le correzioni non modificano il documento bancario di origine.':'Proposti Movimenti unificati, commessa attiva e fattura corrente; tutti i campi sono modificabili.';
+  status.textContent=item?'Le correzioni non modificano il documento bancario di origine.':'Proposti Movimenti unificati, commessa locale selezionata (altrimenti commessa attiva o Da attribuire) e fattura corrente; tutti i campi sono modificabili.';
   dialog.append(form);
  }catch(e){if(dialog.isConnected)status.textContent='Inserimento/modifica non disponibile: '+e.message;}
 }
