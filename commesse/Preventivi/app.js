@@ -1,7 +1,7 @@
 "use strict";
 // Demo only. GitHub Pages hosts this static frontend; the authorized API URL is configured explicitly.
 // No Neon credentials, company identity tokens or internal secrets in the frontend.
-const APP_VERSION="1.10.3";
+const APP_VERSION="1.10.4";
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -67,6 +67,7 @@ function applyProjectPresentation(){
  if(directionSelector)directionSelector.hidden=true;
  const commercial=document.querySelector(".general-document-actions");
  if(commercial)commercial.hidden=true;
+ $("chapterTotalsSection").hidden=true;
  const issuerDialog=$("issuerDialog");
  if(issuerDialog?.open)issuerDialog.close();
  // These nodes contain business-authored titles, descriptions and names:
@@ -318,6 +319,7 @@ function availableIssuers(){
 }
 function updateModeControls(){
   if(projectMode)quoteDirection="emessi";
+  $("chapterTotalsSection").hidden=projectMode;
   const incoming=quoteDirection==="ricevuti";
   $("quoteDirection").value=quoteDirection;
   $("crmRecipientWrap").hidden=incoming;
@@ -1042,6 +1044,7 @@ function renderQuoteChapterSummary(){
   $("chapterCurrentQuote").textContent=quote
     ? quote.reference+" — "+quote.draft.subject:"Nessuna bozza aperta";
   const host=$("quoteChapterSummary");
+  if(projectMode){host.innerHTML="";return;}
   if(!quote||!quote.draft.chapters.length){
     host.innerHTML='<p class="chapter-preview-empty">'+
       viewText("Apri o crea un preventivo con capitoli.")+'</p>';
@@ -2079,6 +2082,7 @@ $("recipientForm").onsubmit=e=>{e.preventDefault();guard(saveRecipient)};
 $("generalSave").onclick=()=>guard(saveGeneral);
 $("saveQuoteCommessa").onclick=()=>guard(saveCommessaLink);
 $("quoteChapterSummary").onclick=e=>{
+  if(projectMode)return; // Commercial chapter totals are edited only in Preventivi.
   const button=e.target.closest("[data-save-chapter-total]");
   if(!button||!quote)return;
   guard(async()=>{

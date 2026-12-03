@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="it">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Preventivi V1.10.3 — FastPharma Access TEST</title><link rel="stylesheet" href="styles.css?v=1.10.3"></head>
+<title>Preventivi V1.10.4 — FastPharma Access TEST</title><link rel="stylesheet" href="styles.css?v=1.10.4"></head>
 <body>
 <header class="compact-header" hidden>
   <a id="integratedMenuLink" href="/fastpharma-menu" hidden>← Menu generale</a>
@@ -19,7 +19,7 @@
 </header>
 <dialog id="infoDialog" class="app-dialog info-dialog">
  <div class="dialog-title"><h2>Preventivi — informazioni</h2><button type="button" id="closeInfo" class="button-secondary">Chiudi</button></div>
- <p><b>Frontend: <span id="infoVersion">V1.10.3</span></b> · <span id="infoServiceVersion">Servizio: n.d.</span></p>
+ <p><b>Frontend: <span id="infoVersion">V1.10.4</span></b> · <span id="infoServiceVersion">Servizio: n.d.</span></p>
  <p id="storageDescription" class="hint">Frontend GitHub Pages, backend .NET su Render. Modalità archivio in verifica.</p>
  <p id="status" aria-live="polite">Connessione non inizializzata</p>
  <details class="connection-settings"><summary>Connessione demo (avanzate)</summary>
@@ -339,7 +339,7 @@
           </div>
         </form>
         <p class="hint">Le modifiche all'archivio non cambiano i capitoli già inseriti nei preventivi.</p>
-        <div class="general-section">
+        <div id="chapterTotalsSection" class="general-section">
           <h3>Totali autonomi dei capitoli del preventivo</h3>
           <p class="hint">Per ogni capitolo puoi indicare un totale contrattuale, diverso dalla somma delle voci. In stampa vengono mostrati i prezzi delle singole voci solo quando il dettaglio è completamente valorizzato.</p>
           <div id="quoteChapterSummary" aria-live="polite"></div>
@@ -522,5 +522,5 @@
     </div>
   </section>
 </main>
-<script src="app.js?v=1.10.3"></script>
+<script src="app.js?v=1.10.4"></script>
 </body></html>
