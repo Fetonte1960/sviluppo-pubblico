@@ -150,6 +150,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .registry-toolbar button{min-height:39px}
 .registry-table-scroll{max-width:100%;overflow-x:auto}
 .registry-table{min-width:1040px}
+.registry-row-actions{white-space:nowrap}.registry-row-actions button+button{margin-left:6px}
+.registry-financial-dialog{width:min(1200px,94vw);max-width:94vw;max-height:88vh;overflow:auto;padding:20px;border:1px solid #b5c6d3;border-radius:10px;color:#203648;background:white}
+.registry-financial-dialog::backdrop{background:#20364866}.registry-financial-dialog h2{margin:0}.registry-financial-dialog h3{margin:18px 0 8px}
+.registry-financial-tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:12px 0}.registry-financial-tools label{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;margin:0}.registry-financial-tools input[type="checkbox"]{width:14px;height:14px;min-width:14px;padding:0;margin:0}
+.registry-financial-content table{width:100%;border-collapse:collapse}.registry-financial-content td,.registry-financial-content th{padding:7px;border:1px solid #d5e0e9;text-align:left}.registry-financial-content .accounting-grid-scroll{overflow-x:auto}
 .registry-action{background:#e0eaf5;color:#174968;padding:7px 10px;font-size:.8rem}
 .registry-edit-grid{display:grid;grid-template-columns:repeat(3,minmax(180px,1fr));gap:8px 14px}
 .registry-edit-grid label{margin:0;font-size:.8rem}
@@ -364,7 +369,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 (function(){
 'use strict';
 const integrated=document.documentElement.dataset.integrated==='true';
-const UI_VERSION=integrated?'4.24.11':'4.24.10';
+const UI_VERSION=integrated?'4.25.1':'4.25.0';
 const pages=JSON.parse(document.getElementById('screens').textContent);
 // Archivio originale ricevuto: non convertirne le proposte in requisiti approvati.
 const originalClientAnalysis=JSON.parse(document.getElementById('client-analysis-original').textContent);
@@ -1891,6 +1896,7 @@ function buildSupplierRegistry(){
    <label>Organizzazioni<select id="registry-ownership"><option value="">Tutte</option><option value="true">Nostre organizzazioni</option><option value="false">Fornitori</option></select></label>
    <button id="registry-new" type="button">+ Nuova organizzazione</button>
    <button id="registry-refresh" type="button" class="registry-action">Aggiorna elenco</button>
+   <button id="registry-debt" type="button">Debito fornitori</button>
   </div>
   <p id="registry-status" role="status" class="registry-note">Caricamento anagrafica da Neon TEST…</p>
   <div class="registry-table-scroll"><table class="registry-table" aria-label="Anagrafica amministrativa">
@@ -1992,6 +1998,7 @@ function buildSupplierRegistry(){
   }catch(error){message.textContent=error.message;e.target.value='';}
  };
  main.querySelector('#registry-new').addEventListener('click',()=>openSupplierRegistryEditor(null));
+ main.querySelector('#registry-debt').addEventListener('click',()=>void openRegistryFinancialReport(null));
  main.querySelector('#registry-refresh').addEventListener('click',()=>void loadSupplierRegistry(renderSerial));
  main.querySelector('#registry-cancel').addEventListener('click',()=>{
   registrySelectedId=0;
@@ -2040,9 +2047,99 @@ function renderSupplierRegistryRows(){
   const button=document.createElement('button');button.type='button';button.className='registry-action';
   button.textContent='Apri / modifica';
   button.addEventListener('click',()=>openSupplierRegistryEditor(record));
-  cell.append(button);tr.append(cell);body.append(tr);
+  const report=document.createElement('button');report.type='button';report.className='registry-action';report.textContent='Dare/avere';
+  report.disabled=!registryFiscalIdentity(record.partitaIva);report.title=report.disabled?'Partita IVA assente o non identificabile':'Report contabile in sola lettura';
+  report.addEventListener('click',()=>void openRegistryFinancialReport(record));
+  cell.classList.add('registry-row-actions');cell.append(button,report);tr.append(cell);body.append(tr);
  }
 }
+
+function registryFiscalIdentity(piva){
+ const v=String(piva||'').trim().toUpperCase();
+ if(/^[0-9]{11}$/.test(v))return 'IVA:IT:'+v;
+ if(/^[A-Z]{2}[A-Z0-9]+$/.test(v))return 'IVA:'+v.slice(0,2)+':'+v.slice(2);
+ return '';
+}
+const registryFinancialStatus={saldata:'Saldata',parziale:'Parzialmente saldata',non_pagata:'Non risulta pagata',da_verificare:'Da verificare'};
+function registryFinancialMoney(value,currency){
+ if(value==null)return '—';
+ return new Intl.NumberFormat('it-IT',{style:'currency',currency:/^[A-Z]{3}$/.test(currency)?currency:'EUR'}).format(Number(value));
+}
+function registryFinancialMovements(row){return typeof row.movimenti==='string'?JSON.parse(row.movimenti):row.movimenti||[];}
+function registryFinancialSummary(rows,bySupplier){
+ const groups=new Map();
+ for(const r of rows){
+  if(r.natura!=='fattura'||r.residuo==null||(bySupplier&&Number(r.residuo)<=0))continue;
+  const key=(bySupplier?r.identita:r.direzione)+'|'+r.valuta;
+  let g=groups.get(key);
+  if(!g){g={nome:bySupplier?r.controparte:r.direzione==='ricevute'?'Fatture ricevute (debito)':'Fatture emesse (credito)',identita:r.identita,valuta:r.valuta,n:0,totale:0,pagato:0,residuo:0,eccedenza:0};groups.set(key,g);}
+  g.n++;g.totale+=Number(r.totale);g.pagato+=Number(r.pagato);g.residuo+=Number(r.residuo);g.eccedenza+=Number(r.eccedenza||0);
+ }
+ return [...groups.values()];
+}
+async function openRegistryFinancialReport(record){
+ const debt=!record;
+ if(record&&!registryFiscalIdentity(record.partitaIva))return;
+ const dialog=document.createElement('dialog');dialog.className='registry-financial-dialog';
+ const title=document.createElement('h2');title.textContent=debt?'Debito fornitori':'Dare/avere · '+record.nome;
+ const tools=document.createElement('div');tools.className='registry-financial-tools';
+ const btn=(label)=>{const b=document.createElement('button');b.type='button';b.textContent=label;return b;};
+ const filter=document.createElement('input');filter.type='checkbox';filter.checked=false;
+ const label=document.createElement('label');label.append(filter,document.createTextNode('Escludi saldate'));
+ const copy=btn('Copia negli appunti'),close=btn('Chiudi');copy.disabled=true;
+ if(!debt)tools.append(label);tools.append(copy,close);
+ const status=document.createElement('p');status.setAttribute('role','status');status.textContent='Caricamento report…';
+ const content=document.createElement('div');content.className='registry-financial-content';
+ dialog.append(title,tools,status,content);document.body.append(dialog);
+ close.onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+ let rows=[];
+ function txt(tag,value){const el=document.createElement(tag);el.textContent=value;content.append(el);return el;}
+ function render(){
+  content.replaceChildren();txt('h2',title.textContent);
+  txt('p',(record?'Partita IVA: '+record.partitaIva+' · ':'')+'Report del '+new Date().toLocaleDateString('it-IT'));
+  const visible=debt?rows:rows.filter(r=>!filter.checked||r.stato!=='saldata');
+  txt('p',debt?'Residui delle fatture ricevute registrate.':'Fatture e movimenti pertinenti alla partita IVA'+(record.nostraOrganizzazione?' della nostra organizzazione (lato aziendale).':'.'));
+  txt('p','Calcolo basato esclusivamente sui movimenti non annullati, associati alla fattura, con segno e valuta coerenti. I movimenti non collegati non dimostrano un pagamento; i residui sono quelli risultanti dall’archivio, non una conferma del saldo reale.');
+  if(!debt)txt('p',filter.checked?'Filtro: escluse fatture saldate e relativi movimenti.':'Filtro: tutte le fatture.');
+  const groups=registryFinancialSummary(visible,debt);
+  txt('h3',debt?'Debito per fornitore e valuta':'Riepilogo per direzione e valuta');
+  if(groups.length){
+   content.append(accountingGrid(debt?['Fornitore','Identità fiscale','Valuta','Fatture aperte','Totale','Pagato','Residuo']:['Direzione','Valuta','Fatture','Totale','Pagato','Residuo','Eccedenza'],groups,g=>debt?[g.nome,g.identita,g.valuta,g.n,registryFinancialMoney(g.totale,g.valuta),registryFinancialMoney(g.pagato,g.valuta),registryFinancialMoney(g.residuo,g.valuta)]:[g.nome,g.valuta,g.n,registryFinancialMoney(g.totale,g.valuta),registryFinancialMoney(g.pagato,g.valuta),registryFinancialMoney(g.residuo,g.valuta),registryFinancialMoney(g.eccedenza,g.valuta)]));
+   if(debt){const totals=new Map();for(const g of groups)totals.set(g.valuta,(totals.get(g.valuta)||0)+g.residuo);for(const [currency,amount] of totals)txt('h3','Totale debito residuo ('+currency+'): '+registryFinancialMoney(amount,currency));}
+  }else txt('p',debt?'Nessun debito residuo determinabile dalle fatture registrate.':'Nessuna fattura ordinaria nel filtro corrente.');
+  const detail=debt?visible.filter(r=>Number(r.residuo)>0||r.stato==='da_verificare'||Number(r.anomalie)>0||Number(r.eccedenza)>0):visible;
+  txt('h3',debt?'Fatture aperte e casi da verificare':'Fatture');
+  if(detail.length)content.append(accountingGrid(['Direzione','Controparte','Numero / tipo','Data','Commessa','Valuta','Totale','Pagato / incassato','Residuo','Stato'],detail,r=>[r.direzione==='ricevute'?'Ricevuta':'Emessa',r.controparte,r.numero+' · '+r.tipo,r.data,r.codiceCommessa,r.valuta,registryFinancialMoney(r.totale,r.valuta),registryFinancialMoney(r.pagato,r.valuta),registryFinancialMoney(r.residuo,r.valuta),(r.natura==='nota_credito'?'Nota di credito · da verificare':registryFinancialStatus[r.stato]||'Da verificare')+(Number(r.anomalie)>0?' · Movimenti incoerenti':'')+(Number(r.eccedenza)>0?' · Eccedenza '+registryFinancialMoney(r.eccedenza,r.valuta):'')]));
+  else txt('p','Nessuna fattura da presentare.');
+  const movements=detail.flatMap(r=>registryFinancialMovements(r).map(m=>({...m,fattura:r.numero+' · '+r.direzione,controparte:r.controparte})));
+  txt('h3','Movimenti collegati');
+  if(movements.length)content.append(accountingGrid(['Fattura','Controparte','Data','Descrizione','Banca / conto','Commessa','Importo','Riscontro'],movements,m=>[m.fattura,m.controparte,m.data,m.descrizione,[m.banca,m.conto].filter(Boolean).join(' / '),m.commessa,registryFinancialMoney(m.importo,m.valuta),m.valido?'Segno e valuta coerenti':'Da verificare']));
+  else txt('p','Nessun movimento collegato alle fatture presentate.');
+  const exceptional=detail.filter(r=>r.stato==='da_verificare'||Number(r.anomalie)>0||Number(r.eccedenza)>0);
+  if(exceptional.length)txt('p','Attenzione: '+exceptional.length+' documento/i da verificare. Note di credito e totali mancanti o negativi non sono compensati automaticamente; il debito indicato è il residuo lordo delle fatture ordinarie determinabili.');
+  copy.disabled=false;
+ }
+ filter.onchange=render;
+ copy.onclick=async()=>{
+  const text=Array.from(content.children).map(el=>el.querySelector('table')?Array.from(el.querySelectorAll('tr')).map(tr=>Array.from(tr.cells).map(c=>c.textContent).join('\t')).join('\n'):el.textContent).join('\n\n');
+  const clone=content.cloneNode(true);
+  for(const table of clone.querySelectorAll('table')){table.style.cssText='border-collapse:collapse;width:100%';for(const cell of table.querySelectorAll('th,td'))cell.style.cssText='border:1px solid #b8c5d0;padding:5px;text-align:left';for(const th of table.querySelectorAll('th'))th.style.backgroundColor='#e8eef4';}
+  try{
+   if(navigator.clipboard?.write&&typeof ClipboardItem!=='undefined'){
+    try{await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([clone.innerHTML],{type:'text/html'}),'text/plain':new Blob([text],{type:'text/plain'})})]);}
+    catch(_){await navigator.clipboard.writeText(text);}
+   }else if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(text);
+   else{const tmp=document.createElement('textarea');tmp.value=text;dialog.append(tmp);tmp.select();const ok=document.execCommand('copy');tmp.remove();if(!ok)throw Error('Copia non disponibile');}
+   status.textContent='Report copiato negli appunti.';
+  }catch(error){status.textContent='Copia non riuscita: '+error.message;}
+ };
+ try{
+  rows=await readList('/api/v4/anagrafica-amministrativa/'+(debt?'debito-fornitori':record.id+'/dare-avere'));
+  if(!dialog.isConnected)return;if(!Array.isArray(rows))throw Error('Report non valido');
+  status.textContent='';render();
+ }catch(error){if(dialog.isConnected)status.textContent='Report non disponibile: '+error.message;}
+}
+
 function openSupplierRegistryEditor(record){
  const form=view.querySelector('#registry-form');if(!form)return;
  form.reset();registrySelectedId=record?Number(record.id):0;

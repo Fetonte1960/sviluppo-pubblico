@@ -1,4 +1,8 @@
-# Contabilità generale — bootstrap AI universale per la Prima Nota (V1.22)
+# Contabilità generale — bootstrap AI universale per la Prima Nota (V1.23)
+
+## Dare/avere e Debito fornitori
+
+Da Front V4.25.0 autonomo / V4.25.1 integrato e Servizio V1.4.0, in 4A Anagrafica amministrativa ogni riga dispone di **Dare/avere** (disabilitato senza partita IVA identificabile). Apre un report in sola lettura di fatture generali ricevute/emesse pertinenti all'identità IVA fiscale esatta e dei movimenti non annullati collegati esplicitamente tramite fattura_id; per le nostre organizzazioni usa il lato aziendale. **Escludi saldate**, disattivato all'apertura, nasconde le fatture con residuo zero e i movimenti relativi. **Copia negli appunti** esporta il report visualizzato come testo e, se supportato, HTML formattato per Word. Il pulsante generale **Debito fornitori** presenta i residui delle fatture ricevute aperte, raggruppati per identità fiscale e valuta, anche se il fornitore non è censito in 4A. Gli importi pagati/incassati derivano esclusivamente da movimenti collegati con valuta e segno coerenti; nessuna inferenza da descrizione o importi previsti XML, nessun accesso a fatture legacy. I residui sono quelli risultanti dall'archivio e non provano il debito reale se mancano attribuzioni. Note di credito e totali mancanti/negativi sono da verificare separatamente, senza compensazioni automatiche; eccedenze e movimenti incoerenti segnalati. Valute non sommate fra loro. Nessuna modifica ad archivi, riconciliazioni, stati fiscali o saldi.
 
 ## Checkbox compatto e cancellazione conti
 
