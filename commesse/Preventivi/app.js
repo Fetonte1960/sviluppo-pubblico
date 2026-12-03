@@ -113,6 +113,8 @@ function applyProjectPresentation(){
  const chapterHint=document.querySelector("#chapterPanel .chapter-admin-layout aside .hint");
  if(chapterHint)chapterHint.textContent=
   "Doppio clic sulla riga desiderata per inserirla nel progetto aperto.";
+ const bimHeading=document.querySelector("#bimCadPanel .bimcad-header h2");
+ if(bimHeading)bimHeading.textContent="3. BIM-CAD — elaborati del progetto";
 }
 let accessToken="",accessMeta=null,localDemo=false;
 function showServiceVersion(info){
