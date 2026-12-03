@@ -1,7 +1,7 @@
 "use strict";
 // Demo only. GitHub Pages hosts this static frontend; the authorized API URL is configured explicitly.
 // No Neon credentials, company identity tokens or internal secrets in the frontend.
-const APP_VERSION="1.10.0";
+const APP_VERSION="1.10.1";
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -19,9 +19,10 @@ function checkApiOrigin(){
 }
 const accessClientId="fastpharma-preventivi";
 const accessTransactionKey="fastpharma.preventivi.pkce.v1";
-// Standalone-only launch parameter: ?progetti (also ?modalita=progetti).
-// Never introduce a second data store or activate this view inside Gestionale.
-const projectMode=!integratedMode&&(()=>{
+// One presentation flag for both distribution profiles; release timing is
+// controlled by the published commit, never by blocking integrated mode.
+// Identical data, APIs and OIDC scopes continue to be used in either view.
+const projectMode=(()=>{
  const params=new URLSearchParams(location.search);
  if((params.has("progetti")&&!["0","false","no"].includes(
    String(params.get("progetti")).toLowerCase()))||
