@@ -1,4 +1,8 @@
-# Contabilità generale — bootstrap AI universale per la Prima Nota (V1.21)
+# Contabilità generale — bootstrap AI universale per la Prima Nota (V1.22)
+
+## Checkbox compatto e cancellazione conti
+
+Da Front V4.24.10 autonomo / V4.24.11 integrato e Servizio V1.3.3, la dicitura **Usa intelligenza artificiale** resta su una riga. In Movimenti > Banche e saldi, **Cancella** è disponibile soltanto per un conto senza collegamenti contabili; se esistono documenti o movimenti (anche annullati), il comando è disabilitato e il motivo è visibile nella griglia. Il conto virtuale è riservato. La cancellazione di un conto libero richiede conferma, non cancella movimenti né documenti. Se un collegamento viene creato nel frattempo il servizio rifiuta la cancellazione con messaggio esplicito.
 
 ## Visibilità opzionale dell'automazione AI
 

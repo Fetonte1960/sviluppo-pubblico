@@ -297,8 +297,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .accounting-actions{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0 20px}
 .accounting-heading{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .accounting-heading h1{margin:0}
-.accounting-ai-toggle{display:inline-flex;align-items:center;gap:7px;margin:0;font-size:.88rem;font-weight:600;cursor:pointer}
-.accounting-ai-toggle input{width:auto;margin:0;accent-color:#1769a5}
+.accounting-ai-toggle{display:inline-flex;flex:0 0 auto;align-items:center;gap:7px;margin:0;white-space:nowrap;min-width:max-content;font-size:.88rem;font-weight:600;cursor:pointer}
+#page .accounting-ai-toggle input[type="checkbox"]{flex:0 0 14px;width:14px;height:14px;min-width:14px;padding:0;margin:0;accent-color:#1769a5}
+.bank-delete-reason{display:block;color:#546575;font-size:.78rem;margin-top:5px}
 .accounting-ai-panel[hidden]{display:none!important}
 .accounting-result{margin-bottom:20px;padding:14px;border:1px solid #d3e0e6;border-radius:10px}
 .accounting-grid-scroll{max-width:100%;overflow-x:auto;margin-top:12px}
@@ -363,7 +364,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 (function(){
 'use strict';
 const integrated=document.documentElement.dataset.integrated==='true';
-const UI_VERSION=integrated?'4.24.9':'4.24.8';
+const UI_VERSION=integrated?'4.24.11':'4.24.10';
 const pages=JSON.parse(document.getElementById('screens').textContent);
 // Archivio originale ricevuto: non convertirne le proposte in requisiti approvati.
 const originalClientAnalysis=JSON.parse(document.getElementById('client-analysis-original').textContent);
@@ -1551,7 +1552,7 @@ async function loadBankAccounts(){
   const virtual=r=>r.banca==='Movimenti unificati'&&r.riferimentoConto==='MANUALE';
   const grid=accountingGrid(['Banca','Conto','Data saldo iniziale','Saldo iniziale','Saldo attuale','Azioni'],displayRows,r=>[r.banca,r.riferimentoConto,r.id?accountingDate(r.dataIniziale):'Da configurare',accountingMoney(r.saldoIniziale),virtual(r)?'Virtuale (non bancario)':r.saldoAttuale==null?'Non determinabile':accountingMoney(r.saldoAttuale),'']);
   const trs=grid.querySelectorAll('tbody tr');
-  displayRows.forEach((r,i)=>{const td=trs[i].lastElementChild;if(virtual(r)){td.textContent='Riservato ai movimenti manuali';return;}td.append(button('Modifica',()=>edit(r)));const del=button('Cancella',async()=>{if(!window.confirm('Cancellare solo l’anagrafica di questo conto? I movimenti non saranno cancellati.'))return;try{await apiCall('/api/v4/contabilita/banche/'+r.id,{method:'DELETE'});accountingCatalog=null;await loadBankAccounts();}catch(e){window.alert(e.message);}});del.disabled=!r.id;td.append(del);});
+  displayRows.forEach((r,i)=>{const td=trs[i].lastElementChild;if(virtual(r)){td.textContent='Riservato ai movimenti manuali';return;}td.append(button('Modifica',()=>edit(r)));const reason=!r.id?'Conto rilevato dai documenti':r.motivoCancellazione==='conto_con_documenti'?'Conto collegato a documenti contabili':r.motivoCancellazione==='conto_con_movimenti'?'Conto collegato a movimenti (anche annullati)':'';const del=button('Cancella',async()=>{if(!r.id||reason||del.disabled)return;if(!window.confirm('Cancellare questo conto bancario senza collegamenti contabili? I movimenti non saranno cancellati.'))return;del.disabled=true;try{const response=await apiCall('/api/v4/contabilita/banche/'+r.id,{method:'DELETE',headers:{'X-Confirm-Delete':'true'}});const result=await response.json();if(Number(result.id)!==Number(r.id))throw Error('Cancellazione non confermata');accountingCatalog=null;await loadBankAccounts();alertDemo('Conto bancario cancellato.');}catch(e){window.alert(e.status===409&&e.message==='conto_non_trovato_o_con_documenti'?'Il conto non è più disponibile oppure è collegato a documenti contabili.':e.message);await loadBankAccounts();}finally{del.disabled=Boolean(reason)||!r.id;}});del.disabled=Boolean(reason)||!r.id;td.append(del);if(reason){del.title=reason;const why=document.createElement('span');why.className='bank-delete-reason';why.textContent=reason;td.append(why);}});
   target.append(grid);
   const total=document.createElement('p');const real=rows.filter(r=>!virtual(r));const known=real.filter(r=>r.saldoAttuale!=null);const unknown=real.length-known.length+missing.filter(r=>!virtual(r)).length;total.textContent='Totale saldi: '+(unknown?'Non determinabile':known.length?accountingMoney(known.reduce((sum,r)=>sum+Number(r.saldoAttuale),0)):'—')+(unknown?' · Conti senza saldo determinabile: '+unknown+(known.length?' · Subtotale conti con saldo noto: '+accountingMoney(known.reduce((sum,r)=>sum+Number(r.saldoAttuale),0)):''):'');target.append(total);
  }catch(error){if(version===bankLoadVersion&&target.isConnected)target.textContent='Anagrafica conti non disponibile: '+error.message;}
