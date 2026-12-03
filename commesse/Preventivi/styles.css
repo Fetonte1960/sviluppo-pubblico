@@ -397,12 +397,22 @@
 .received-pdf-actions input{max-width:490px;flex:1 1 280px}
 .received-pdf-actions button{flex:0 0 auto}
 
-/* V1.10.0 - isolated project presentation only. The underlying quote archive,
-   printed PDFs and the shared integrated service are never altered by this view. */
+/* V1.10.2 - the same project presentation applies to every distribution
+   when that distribution is released from this source. Only UI is hidden:
+   financial data and commercial PDFs remain unchanged in the shared archive. */
 html[data-presentation="progetti"] #tabQuote,
 html[data-presentation="progetti"] #tabPrices,
 html[data-presentation="progetti"] #quotePanel,
 html[data-presentation="progetti"] #pricesPanel,
 html[data-presentation="progetti"] #bimCadNext {
+  display: none !important;
+}
+
+/* In Progetti the issuer is always ours, and commercial actions belong only
+   to the separate Preventivi presentation (without the ?progetti parameter). */
+html[data-presentation="progetti"] .header-mode,
+html[data-presentation="progetti"] #manageIssuer,
+html[data-presentation="progetti"] #issuerApplyToQuote,
+html[data-presentation="progetti"] .general-document-actions {
   display: none !important;
 }
