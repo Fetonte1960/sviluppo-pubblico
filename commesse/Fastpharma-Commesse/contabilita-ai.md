@@ -1,4 +1,8 @@
-# Contabilità generale — bootstrap AI universale per la Prima Nota (V1.25)
+# Contabilità generale — bootstrap AI universale per la Prima Nota (V1.26)
+
+## Carica Movimenti (Excel) — solo autonomo
+
+**Commesse autonomo 4.28.0 / Servizio 1.4.3 (TEST, 04/12/2026):** in Contabilità generale > Movimenti, **Carica Movimenti (Excel)** è un comando manuale senza AI, attivo solo con commessa selezionata. Accetta XLSX massimo 5 MB e 1500 righe, fogli COSTI e FTPA con intestazioni del formato Poasco (SOGGETTO, N. FT, DATA, LORDO, R/ACC, POSIZIONE, RIF.). Analizza Excel produce un'anteprima senza scritture, con selezione delle sole righe pronte e motivazioni per le altre. P, P/BPM, P/BPER, P/CARTA (anche AMEX/6113), P/CONTANTI indicano pagamenti; acconti ACC. acquisibili con data e importo espliciti entro il lordo. Anno dei pagamenti dd/mm desunto dall'anno del documento; senza data pagamento l'opzione esplicita usa la data documento come data registrazione, non data bancaria, default off. Ri.Ba., scadenze, pagamenti non indicati, ritenute, ripartizioni multiple non determinabili e dati incoerenti esclusi. Conto virtuale Movimenti unificati/MANUALE, EUR, uscite con segno negativo; riferimenti originali in descrizione. Collegamento fattura ricevuta soltanto con soggetto/numero/data/lordo univoci e commessa coerente o Da attribuire; altrimenti motivazione, nessuna fattura nuova. Deduplica fra fogli e reinvii con impronta stabile a livello aziendale, anche record annullati; possibili duplicati in archivio bloccati se fattura già collegata o stesso importo e data/soggetto. Non garantisce riconciliazione bancaria universale. Importa selezionati richiede conferma, riesamina impronta e concorrenza, scrittura atomica, rapporto conteggi, nessun reinvio automatico. Il file contabile non viene archiviato. Solo autonomo; integrato e Windows invariati. Nessun caricamento dati reali durante sviluppo.
 
 ## Costi ricavi e Margini (solo autonomo)
 

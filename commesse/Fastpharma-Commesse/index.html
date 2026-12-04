@@ -369,7 +369,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 (function(){
 'use strict';
 const integrated=document.documentElement.dataset.integrated==='true';
-const UI_VERSION=integrated?'4.27.1':'4.27.0';
+const UI_VERSION=integrated?'4.28.1':'4.28.0';
 const pages=JSON.parse(document.getElementById('screens').textContent);
 // Archivio originale ricevuto: non convertirne le proposte in requisiti approvati.
 const originalClientAnalysis=JSON.parse(document.getElementById('client-analysis-original').textContent);
@@ -1410,7 +1410,7 @@ function accountingRenderMovements(target,items,message){
   all.disabled=!checks.length||busy;assign.disabled=busy||!currentProjectId||!n;
   assignOther.disabled=busy||!destination.value||!n;
   removeSelected.disabled=busy||!n;
-  create.disabled=busy;selectInvoice.disabled=busy;
+  create.disabled=busy;selectInvoice.disabled=busy;importExcel.disabled=busy||!currentProjectId;
   for(const button of rowActions)button.disabled=busy;
   destination.disabled=busy||!accountingAssignmentProjects.length;
  };
@@ -1438,6 +1438,7 @@ function accountingRenderMovements(target,items,message){
  for(const b of [assign,assignOther])b.style.flexShrink='0';
  destination.style.cssText='min-width:220px;max-width:440px;flex:1 0 220px';
  const create=document.createElement('button');create.type='button';create.textContent='+ Nuovo movimento';create.disabled=!!message||accountingAssigning;create.onclick=()=>void openAccountingMovementEditor(null);
+ const importExcel=document.createElement('button');importExcel.type='button';importExcel.textContent='Carica Movimenti (Excel)';importExcel.disabled=!!message||accountingAssigning||!currentProjectId;importExcel.onclick=()=>{if(currentProjectId)void openMovementExcel(currentProjectId,currentProjectCaption);};
  const selectInvoice=document.createElement('button');selectInvoice.type='button';selectInvoice.textContent='Fattura corrente: '+(accountingCurrentInvoiceCaption||'nessuna');selectInvoice.title='Se selezionata, i comandi Attribuisci collegano anche la fattura ai movimenti compatibili.';selectInvoice.disabled=!!message;selectInvoice.onclick=()=>void openAccountingInvoicePicker();
  removeSelected.onclick=async()=>{
   const selected=checks.filter(c=>c.checked).map(c=>({id:Number(c.value),versione:Number(c.dataset.versione)}));
@@ -1451,7 +1452,7 @@ function accountingRenderMovements(target,items,message){
   }catch(error){window.alert('Cancellazione non riuscita: '+error.message);}
   finally{accountingAssigning=false;for(const c of checks)c.disabled=!!message;sync();}
  };
- commands.append(create,removeSelected,selectInvoice,assign,assignOther,destination);actionCell.append(commands);
+ commands.append(create,importExcel,removeSelected,selectInvoice,assign,assignOther,destination);actionCell.append(commands);
  const actionRow=document.createElement('tr');actionRow.append(actionCell);
  for(const label of ['Data','Descrizione','Entrate','Uscite','Banca','Conto','Codice commessa','Fattura','Azioni']){
   const th=document.createElement('th');th.textContent=label;columnRow.append(th);
@@ -1525,6 +1526,66 @@ async function openAccountingInvoicePicker(){
   dialog.append(select,save);
  }catch(e){if(dialog.isConnected)status.textContent=e.message;}
 }
+
+async function openMovementExcel(id,caption){
+ const d=movementDialog('Carica Movimenti (Excel)');d.style.maxWidth='min(1400px,96vw)';
+ const info=document.createElement('p');info.textContent='Commessa di destinazione: '+caption+' · Conto: Movimenti unificati. Solo fogli COSTI e FTPA. Nessuna scrittura prima della conferma.';
+ const file=document.createElement('input');file.type='file';file.accept='.xlsx';file.style.width='auto';
+ const fallback=document.createElement('input');fallback.type='checkbox';fallback.checked=false;fallback.style.cssText='width:14px;min-width:14px;margin:0';
+ const label=document.createElement('label');label.style.cssText='display:flex;align-items:center;gap:8px;white-space:normal';label.append(fallback,document.createTextNode('Per pagamenti senza data, usa la data documento come data di registrazione (non data bancaria)'));
+ const status=document.createElement('p');status.setAttribute('role','status');
+ const btn=s=>{const b=document.createElement('button');b.type='button';b.textContent=s;return b;};
+ const preview=btn('Analizza Excel'),save=btn('Importa selezionati');save.disabled=true;
+ const grid=document.createElement('div');const toolbar=document.createElement('div');toolbar.className='registry-financial-tools';toolbar.append(preview,save);
+ d.append(info,file,label,toolbar,status,grid);
+ let report=null,encoded='',checks=[],busy=false;
+ function reset(){report=null;encoded='';checks=[];save.disabled=true;grid.replaceChildren();status.textContent='Ricalcolare l’anteprima.';}
+ file.onchange=reset;fallback.onchange=reset;
+ function sync(){save.disabled=busy||!report||!checks.some(x=>x.check.checked);}
+ function render(data){
+  grid.replaceChildren();checks=[];
+  const rows=data.righe;
+  const counts={};for(const r of rows)counts[r.esito]=(counts[r.esito]||0)+1;
+  status.textContent=Object.entries(counts).map(([k,v])=>k+': '+v).join(' · ');
+  const table=accountingGrid(['','Foglio/riga','Soggetto','Documento','Posizione','Rif.','Data movimento','Uscita','Fattura ID','Esito / motivo'],rows,r=>['',r.foglio+' / '+r.numeroRiga,r.soggetto,r.numero+' '+r.dataDocumento,r.posizione,r.riferimento,r.data,r.importo==null?'—':accountingMoney(-r.importo),r.fatturaId,r.esito+' — '+r.motivo]);
+  const all=document.createElement('input');all.type='checkbox';all.checked=true;table.querySelector('thead th').append(all);
+  [...table.querySelectorAll('tbody tr')].forEach((tr,i)=>{
+   const row=rows[i];if(row.esito!=='pronto')return;
+   const check=document.createElement('input');check.type='checkbox';check.checked=true;tr.cells[0].append(check);checks.push({check,key:row.chiave});
+   check.onchange=sync;
+  });
+  all.onchange=()=>{checks.forEach(x=>x.check.checked=all.checked);sync();};
+  grid.append(table);sync();
+ }
+ function lock(on){busy=on;d.dataset.saving=String(on);file.disabled=fallback.disabled=preview.disabled=on;checks.forEach(x=>x.check.disabled=on);sync();}
+ preview.onclick=async()=>{
+  if(busy)return;reset();const picked=file.files?.[0];
+  if(!picked||!picked.name.toLowerCase().endsWith('.xlsx')||picked.size>5*1024*1024){status.textContent='Seleziona un file XLSX fino a 5 MB.';return;}
+  lock(true);status.textContent='Analisi deterministica…';
+  try{
+   const bytes=new Uint8Array(await picked.arrayBuffer());let binary='';
+   for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
+   encoded=btoa(binary);
+   const response=await apiCall('/api/commesse/'+id+'/movimenti-excel/anteprima',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fileBase64:encoded,usaDataDocumento:fallback.checked})});
+   const data=await response.json();if(!Array.isArray(data.righe)||!data.impronta)throw Error('Anteprima non valida.');
+   report=data;render(data);
+  }catch(e){status.textContent='Analisi non riuscita: '+e.message;}finally{lock(false);}
+ };
+ save.onclick=async()=>{
+  const selected=checks.filter(x=>x.check.checked).map(x=>x.key);
+  if(busy||!report||!selected.length||currentProjectId!==id)return;
+  if(!confirm('Importare '+selected.length+' movimenti nella commessa '+report.commessa+'? I duplicati e le righe escluse non saranno registrati.'))return;
+  lock(true);status.textContent='Registrazione in corso…';
+  try{
+   const response=await apiCall('/api/commesse/'+id+'/movimenti-excel/importa',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fileBase64:encoded,usaDataDocumento:fallback.checked,impronta:report.impronta,selezionati:selected})});
+   const data=await response.json();if(data.importati!==selected.length)throw Error('Importazione non confermata.');
+   report=null;checks.forEach(x=>x.check.checked=false);status.textContent='Importati '+data.importati+' movimenti nella commessa '+data.commessa+'. Le righe escluse restano nel rapporto.';
+   await accountingLoadRows(true);
+  }catch(e){report=null;status.textContent='Importazione non confermata: '+e.message+' Ricalcolare l’anteprima prima di ripetere.';}
+  finally{lock(false);}
+ };
+}
+
 function movementDefaultProjectCode(projects,item,localId,activeId){
  if(item)return item.codiceCommessa||'Da attribuire';
  const local=localId?projects.find(p=>String(p.id)===String(localId)):null;
