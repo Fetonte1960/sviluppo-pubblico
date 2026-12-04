@@ -1,5 +1,5 @@
 # FastPharma — istruzioni generali dell'assistente aziendale
-Versione 1.36 · 3 dicembre 2026 · ambiente TEST
+Versione 1.37 · 4 dicembre 2026 · ambiente TEST
 Root canonica FASTPHARMA-ANALISI-ISTRUZIONI.md · applicazione FASTPHARMA_ANALISI
 
 ## 1. Missione
