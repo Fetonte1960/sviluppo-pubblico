@@ -435,3 +435,15 @@ html[data-presentation="progetti"] .general-document-actions {
 .economic-summary p{margin:6px 0 0}
 @media(max-width:1050px){.economic-summary-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:520px){.economic-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.economic-summary-buttons{grid-column:1/-1}}
+
+/* V1.12.3: compact warning indicator, scrollable detail on demand only. */
+.economic-summary-buttons .summary-warning-button{background:#b91c1c;color:white}
+.economic-summary-buttons .summary-warning-button:hover{background:#991b1b}
+.summary-warnings-panel{margin-top:9px;padding:10px 12px;border:1px solid #e6b9b9;border-radius:6px;background:#fff;min-width:0}
+.summary-warnings-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.summary-warnings-header h4{margin:0;color:#991b1b;font-size:.92rem}
+.summary-warnings-header button{flex:0 0 auto;padding:6px 12px}
+.economic-summary .summary-warnings-note{font-size:.82rem;color:#991b1b;margin:8px 0}
+.summary-warnings-list{max-height:min(42vh,340px);overflow-y:auto;overflow-wrap:anywhere;margin:8px 0 0;padding:0 8px 0 30px;font-size:.82rem;line-height:1.45}
+.summary-warnings-list li{padding:7px 4px;border-bottom:1px solid #e2e8f0}
+.summary-warnings-list li:last-child{border-bottom:0}

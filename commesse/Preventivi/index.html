@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="it">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Preventivi V1.12.2 — FastPharma Access TEST</title><link rel="stylesheet" href="styles.css?v=1.12.2"></head>
+<title>Preventivi V1.12.3 — FastPharma Access TEST</title><link rel="stylesheet" href="styles.css?v=1.12.3"></head>
 <body>
 <header class="compact-header" hidden>
   <a id="integratedMenuLink" href="/fastpharma-menu" hidden>← Menu generale</a>
@@ -19,7 +19,7 @@
 </header>
 <dialog id="infoDialog" class="app-dialog info-dialog">
  <div class="dialog-title"><h2>Preventivi — informazioni</h2><button type="button" id="closeInfo" class="button-secondary">Chiudi</button></div>
- <p><b>Frontend: <span id="infoVersion">V1.12.2</span></b> · <span id="infoServiceVersion">Servizio: n.d.</span></p>
+ <p><b>Frontend: <span id="infoVersion">V1.12.3</span></b> · <span id="infoServiceVersion">Servizio: n.d.</span></p>
  <p id="storageDescription" class="hint">Frontend GitHub Pages, backend .NET su Render. Modalità archivio in verifica.</p>
  <p id="status" aria-live="polite">Connessione non inizializzata</p>
  <details class="connection-settings"><summary>Connessione demo (avanzate)</summary>
@@ -113,9 +113,18 @@
           <div class="economic-summary-buttons">
             <button type="button" id="summaryRefresh" disabled>Aggiorna</button>
             <button type="button" id="summaryValidate" disabled>Valida</button>
+            <button type="button" id="summaryWarningsButton" class="summary-warning-button" aria-expanded="false" aria-controls="summaryWarningsPanel" hidden>Avvertimenti</button>
           </div>
         </div>
-        <p id="summaryFeedback" class="hint" role="status" aria-live="polite"></p>
+        <p id="summaryFeedback" class="hint" role="status" aria-live="polite" hidden></p>
+        <section id="summaryWarningsPanel" class="summary-warnings-panel" aria-labelledby="summaryWarningsTitle" hidden>
+          <div class="summary-warnings-header">
+            <h4 id="summaryWarningsTitle">Avvertimenti</h4>
+            <button type="button" id="summaryWarningsClose">Chiudi</button>
+          </div>
+          <p id="summaryWarningsNote" class="summary-warnings-note" hidden>Costi mancanti conteggiati a zero: utile e margine possono essere sovrastimati.</p>
+          <ol id="summaryWarningsList" class="summary-warnings-list"></ol>
+        </section>
         <p id="summaryLastValidated" class="hint" hidden></p>
       </section>
       <div class="actionbar document-buttons">
@@ -537,5 +546,5 @@
     </div>
   </section>
 </main>
-<script src="app.js?v=1.12.2"></script>
+<script src="app.js?v=1.12.3"></script>
 </body></html>

@@ -1,7 +1,7 @@
 "use strict";
 // Demo only. GitHub Pages hosts this static frontend; the authorized API URL is configured explicitly.
 // No Neon credentials, company identity tokens or internal secrets in the frontend.
-const APP_VERSION="1.12.2";
+const APP_VERSION="1.12.3";
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -836,7 +836,7 @@ async function saveRecipient(){
     "Destinatario DEMO importato da Contatti."):
     (isNew?"Destinatario creato nella demo.":"Destinatario aggiornato."));
 }
-let economicSummaryState=null, economicSummaryBusy=false, economicSummarySerial=0;
+let economicSummaryState=null, economicSummaryBusy=false, economicSummarySerial=0, economicWarningsOpen=false;
 function summaryEnabled(){return !projectMode&&accessMeta?.economicSummary===true;}
 function summaryMoney(n){return n==null?"Da definire":fmt(n);}
 function summaryPct(n){return n==null?"Da definire":Number(n).toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2})+" %";}
@@ -853,21 +853,37 @@ function renderEconomicSummary(){
   $("summaryValidatedAt").value=quote?(s?(v?summaryDate(v.validatedAt):s.storageReady?"Non ancora validato":"Non disponibile"):"—"):"—";
   $("summaryRefresh").disabled=!enabled||!quote||economicSummaryBusy;
   $("summaryValidate").disabled=!enabled||!quote||economicSummaryBusy||!s?.storageReady||!c?.complete;
-  const messages=[];
-  if(!quote)messages.push("Apri un preventivo.");
-  else if(!s)messages.push("Premi Aggiorna per leggere i valori del preventivo salvato.");
-  else {
-    messages.push("Ricavi dal preventivo salvato; costi di acquisto dal Prezziario corrente e dai capitoli a corpo. IVA esclusa. Aggiorna non modifica i dati validati.");
-    if(c?.missing?.length)messages.push("Attenzione: costi mancanti conteggiati a zero; utile e margine possono essere sovrastimati. "+c.missing.join(" "));
-    if(!s.storageReady)messages.push("Validazione non ancora disponibile: archivio consolidato da abilitare.");
-    else if(s.stale)messages.push("Preventivo o costi modificati dopo l’ultima validazione.");
-  }
-  $("summaryFeedback").textContent=messages.join(" ");
+  const feedback=!quote?"Apri un preventivo.":!s?"Premi Aggiorna per leggere i valori del preventivo salvato.":"";
+  $("summaryFeedback").textContent=feedback;
+  $("summaryFeedback").hidden=!feedback;
+  const warnings=s?[...(c?.missing||[])]:[];
+  if(s&&!s.storageReady)warnings.push("Validazione non ancora disponibile: archivio consolidato da abilitare.");
+  else if(s?.stale)warnings.push("Preventivo o costi modificati dopo l’ultima validazione.");
+  const hasWarnings=enabled&&Boolean(quote)&&warnings.length>0;
+  if(!hasWarnings)economicWarningsOpen=false;
+  $("summaryWarningsButton").hidden=!hasWarnings;
+  $("summaryWarningsButton").textContent="Avvertimenti ("+warnings.length+")";
+  $("summaryWarningsButton").setAttribute("aria-expanded",String(economicWarningsOpen&&hasWarnings));
+  $("summaryWarningsPanel").hidden=!(hasWarnings&&economicWarningsOpen);
+  $("summaryWarningsNote").hidden=!(c?.missing||[]).some(message=>message.includes("conteggiato 0"));
+  $("summaryWarningsList").innerHTML=hasWarnings&&economicWarningsOpen
+    ? warnings.map(message=>"<li>"+escapeHtml(message)+"</li>").join(""):"";
   $("summaryLastValidated").hidden=!v;
   $("summaryLastValidated").textContent=v?"Ultimi valori consolidati: Ricavi "+summaryMoney(v.revenue)+" · Costi "+summaryMoney(v.cost)+" · Utile "+summaryMoney(v.profit)+" · Margine "+summaryPct(v.marginPercent):"";
 }
+function openEconomicWarnings(){
+  if($("summaryWarningsButton").hidden)return;
+  economicWarningsOpen=true;
+  renderEconomicSummary();
+  $("summaryWarningsClose").focus();
+}
+function closeEconomicWarnings(){
+  economicWarningsOpen=false;
+  renderEconomicSummary();
+  if(!$("summaryWarningsButton").hidden)$("summaryWarningsButton").focus();
+}
 function resetEconomicSummary(){
-  ++economicSummarySerial; economicSummaryState=null; renderEconomicSummary();
+  ++economicSummarySerial; economicSummaryState=null; economicWarningsOpen=false; renderEconomicSummary();
 }
 async function refreshEconomicSummary(){
   if(!summaryEnabled()||!quote)return;
@@ -1869,7 +1885,10 @@ async function openQuote(id){
   resetEconomicSummary();
   renderFinancialSettings();renderQuote();renderGeneralQuote();renderQuoteChapterSummary();
   if(summaryEnabled())void refreshEconomicSummary().catch(e=>{
-    if(quote?.id===id)$("summaryFeedback").textContent="Riepilogo non disponibile: "+e.message;
+    if(quote?.id===id){
+      $("summaryFeedback").textContent="Riepilogo non disponibile: "+e.message;
+      $("summaryFeedback").hidden=false;
+    }
   });
   void refreshPrintedArchive();
   void refreshReceivedPdf();
@@ -2179,6 +2198,8 @@ $("recipientForm").onsubmit=e=>{e.preventDefault();guard(saveRecipient)};
 $("generalSave").onclick=()=>guard(saveGeneral);
 $("summaryRefresh").onclick=()=>guard(updateEconomicSummary);
 $("summaryValidate").onclick=()=>guard(validateEconomicSummary);
+$("summaryWarningsButton").onclick=openEconomicWarnings;
+$("summaryWarningsClose").onclick=closeEconomicWarnings;
 $("saveQuoteCommessa").onclick=()=>guard(saveCommessaLink);
 $("quoteChapterSummary").onclick=e=>{
   if(projectMode)return; // Commercial chapter totals are edited only in Preventivi.
