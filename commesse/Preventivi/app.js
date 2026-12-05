@@ -1,7 +1,7 @@
 "use strict";
 // Demo only. GitHub Pages hosts this static frontend; the authorized API URL is configured explicitly.
 // No Neon credentials, company identity tokens or internal secrets in the frontend.
-const APP_VERSION="1.12.3";
+const APP_VERSION="1.13.0";
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1208,20 +1208,95 @@ function bimCadFeedback(text,isError=false){
   $("bimCadFeedback").textContent=text;
   $("bimCadFeedback").style.color=isError?"#aa3030":"#236858";
 }
+let bimCadProperties=[],bimCadChapters=[],bimCadRefreshSerial=0,bimCadPropertyBusy=false,bimCadPreviewUrl=null,bimCadPreviewSerial=0;
+function bimCadPropertiesEnabled(){return accessMeta?.bimCadProperties===true;}
+function bimCadContextMatches(ids){return quote?.id===ids.quoteId&&companyId===ids.companyId;}
+function bimCadProjectPath(id,action){return "/api/bim-cad/projects/"+encodeURIComponent(id)+"/"+action;}
+function bimCadQuery(ids){return "?companyId="+encodeURIComponent(ids.companyId)+"&quoteId="+encodeURIComponent(ids.quoteId);}
+function bimCadPropertiesCells(project){
+  if(!bimCadPropertiesEnabled())return '<td>—</td><td>—</td>';
+  const prop=bimCadProperties.find(p=>p.projectId===project.id),chapter=prop?.chapterId||"";
+  const disabled=bimCadPropertyBusy?" disabled":"";
+  const options='<option value="">Non associato</option>'+
+    (chapter&&!bimCadChapters.some(c=>c.id===chapter)?'<option value="'+escapeHtml(chapter)+'" selected>Capitolo non più presente</option>':'')+
+    bimCadChapters.map(c=>'<option value="'+escapeHtml(c.id)+'"'+(chapter===c.id?' selected':'')+'>'+escapeHtml(c.title)+'</option>').join("");
+  return '<td><select aria-label="Capitolo" data-bimcad-chapter="'+escapeHtml(project.id)+'"'+disabled+'>'+options+'</select></td>'+
+    '<td><div class="bimcad-preview-cell">'+
+    (prop?.fileName?'<span class="bimcad-preview-name" title="'+escapeHtml(prop.fileName)+'">'+escapeHtml(prop.fileName)+'</span>':'<span class="hint">Nessun PDF</span>')+
+    '<div class="bimcad-preview-actions"><button type="button" data-bimcad-upload="'+escapeHtml(project.id)+'"'+disabled+'>'+(prop?.fileName?'Sostituisci':'Carica PDF')+'</button>'+
+    '<button type="button" data-bimcad-view="'+escapeHtml(project.id)+'"'+(!prop?.fileName||bimCadPropertyBusy?' disabled':'')+'>Visualizza</button>'+
+    '<input type="file" accept="application/pdf,.pdf" data-bimcad-file="'+escapeHtml(project.id)+'" hidden></div></div></td>';
+}
+async function setBimCadChapter(id,chapterId){
+  if(bimCadPropertyBusy)return;
+  const ids=bimCadQuoteContext();bimCadPropertyBusy=true;
+  try{
+    await request("/api/bim-cad/properties"+bimCadQuery(ids)); // read-only wake-up before a single write
+    if(!bimCadContextMatches(ids))return;
+    await request(bimCadProjectPath(id,"chapter"),json("PUT",{...ids,chapterId:chapterId||null}));
+    if(bimCadContextMatches(ids))bimCadFeedback("Capitolo associato.");
+  }finally{bimCadPropertyBusy=false;if(bimCadContextMatches(ids))await refreshBimCad();}
+}
+async function uploadBimCadPreview(id,file){
+  if(bimCadPropertyBusy||!file)return;
+  const ids=bimCadQuoteContext(),old=bimCadProperties.find(p=>p.projectId===id);
+  if(!/\.pdf$/i.test(file.name)||file.size<50||file.size>6000000)throw Error("Seleziona un PDF valido di massimo 6 MB.");
+  if(old?.fileName&&!viewConfirm("Sostituire l'anteprima PDF «"+old.fileName+"»?"))return;
+  bimCadPropertyBusy=true;
+  try{
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    if(String.fromCharCode(...bytes.subarray(0,5))!=="%PDF-")throw Error("Il file non è un documento PDF.");
+    const segments=[];
+    for(let i=0;i<bytes.length;i+=32768)segments.push(String.fromCharCode(...bytes.subarray(i,i+32768)));
+    await request("/api/bim-cad/properties"+bimCadQuery(ids));
+    if(!bimCadContextMatches(ids))return;
+    await request(bimCadProjectPath(id,"preview"),json("PUT",{...ids,fileName:file.name,base64:btoa(segments.join("")),expectedSha256:old?.sha256||null}));
+    if(bimCadContextMatches(ids))bimCadFeedback("Anteprima PDF conservata in PostgreSQL.");
+  }finally{bimCadPropertyBusy=false;if(bimCadContextMatches(ids))await refreshBimCad();}
+}
+function releaseBimCadPreview(){
+  ++bimCadPreviewSerial;
+  $("bimCadPdfFrame").removeAttribute("src");
+  $("bimCadPdfDownload").removeAttribute("href");
+  if(bimCadPreviewUrl){URL.revokeObjectURL(bimCadPreviewUrl);bimCadPreviewUrl=null;}
+}
+function closeBimCadPreview(){
+  if($("bimCadPdfDialog").open)$("bimCadPdfDialog").close();
+  releaseBimCadPreview();
+}
+async function viewBimCadPreview(id){
+  const ids=bimCadQuoteContext(),p=bimCadProperties.find(p=>p.projectId===id);
+  if(!p?.fileName)throw Error("Nessuna anteprima PDF disponibile.");
+  closeBimCadPreview();
+  const serial=++bimCadPreviewSerial;
+  const pdf=await request(bimCadProjectPath(id,"preview")+bimCadQuery(ids));
+  if(!bimCadContextMatches(ids)||serial!==bimCadPreviewSerial)return;
+  if(!(pdf instanceof Blob)||pdf.type!=="application/pdf")throw Error("Risposta PDF non valida.");
+  bimCadPreviewUrl=URL.createObjectURL(pdf);
+  $("bimCadPdfTitle").textContent=p.fileName;
+  $("bimCadPdfFrame").src=bimCadPreviewUrl;
+  $("bimCadPdfDownload").href=bimCadPreviewUrl;
+  $("bimCadPdfDownload").download=p.fileName;
+  $("bimCadPdfDialog").showModal();
+}
 async function refreshBimCad(){
+  const serial=++bimCadRefreshSerial;
   if(!quote){
     bimCadProjects=[];
     $("bimCadQuoteLabel").textContent=viewText("Apri prima un preventivo da Generale.");
-    $("bimCadGrid").innerHTML='<tr><td colspan="5">Nessun preventivo aperto</td></tr>';
+    bimCadProperties=[];bimCadChapters=[];
+    $("bimCadGrid").innerHTML='<tr><td colspan="7">Nessun documento aperto</td></tr>';
     return;
   }
-  const query="?companyId="+encodeURIComponent(companyId)+
-    "&quoteId="+encodeURIComponent(quote.id);
-  const [list,types]=await Promise.all([
+  const ids=bimCadQuoteContext(),query=bimCadQuery(ids);
+  const [list,types,metadata]=await Promise.all([
     request("/api/bim-cad/projects"+query),
-    request("/api/bim-cad/types"+query)
+    request("/api/bim-cad/types"+query),
+    bimCadPropertiesEnabled()?request("/api/bim-cad/properties"+query):Promise.resolve(null)
   ]);
+  if(serial!==bimCadRefreshSerial||!bimCadContextMatches(ids))return;
   bimCadProjects=list;bimCadTypes=types;
+  bimCadProperties=metadata?.properties||[];bimCadChapters=metadata?.chapters||[];
   $("bimCadQuoteLabel").textContent=quote.reference+" · "+quote.draft.subject+
     " · riferimento: "+quote.id;
   const select=$("bimCadNewKind");
@@ -1235,10 +1310,12 @@ async function refreshBimCad(){
     '<td>R'+project.revision+(project.revision===0?' · mai salvato':'')+'</td>'+
     '<td>'+escapeHtml(project.revision?
       new Date(project.updatedAt).toLocaleString("it-IT"):"—")+'</td>'+
-    '<td><button type="button" data-bimcad-open="'+escapeHtml(project.id)+
+    bimCadPropertiesCells(project)+
+    '<td><button type="button" hidden data-bimcad-open="'+escapeHtml(project.id)+
     '">Apri</button> <button type="button" class="button-danger" '+
     'data-bimcad-delete="'+escapeHtml(project.id)+'">Elimina</button></td></tr>'
-  ).join("")||'<tr><td colspan="5">Nessun progetto associato. Creane uno dalla riga superiore.</td></tr>';
+  ).join("")||'<tr><td colspan="7">Nessun progetto associato. Creane uno dalla riga superiore.</td></tr>';
+  bimCadFeedback(bimCadPropertiesEnabled()?"Elaborati e anteprime conservati in PostgreSQL.":accessMeta?.storage==="postgres"?"Elaborati conservati in PostgreSQL; anteprime non disponibili.":"Modalità dimostrativa: elaborati temporanei.");
 }
 async function createBimCad(){
   const ids=bimCadQuoteContext();
@@ -1248,7 +1325,7 @@ async function createBimCad(){
   const project=await request("/api/bim-cad/projects",json("POST",{...ids,name,kind}));
   $("bimCadNewName").value="";
   await refreshBimCad();
-  bimCadFeedback("Progetto «"+project.name+"» creato. Premi Apri per iniziare il disegno.");
+  bimCadFeedback("Progetto «"+project.name+"» creato. Associa il capitolo e carica l'anteprima PDF.");
 }
 async function deleteBimCad(id){
   const row=bimCadProjects.find(p=>p.id===id);
@@ -1847,6 +1924,7 @@ async function save(){await request("/api/quotes/"+quote.id+"/draft?companyId="+
 function clearOpenedQuote(){
   if(bimCadWindow&&!bimCadWindow.closed)bimCadWindow.close();
   bimCadWindow=null;bimCadOpen=null;bimCadProjects=[];bimCadTypes=[];
+  closeBimCadPreview();++bimCadRefreshSerial;bimCadProperties=[];bimCadChapters=[];
   quote=null;selectedLineId=null;pendingChapterFocus=null;
   if(toolMode==="editLine"){toolMode="line";showTool("line");}
   renderFinancialSettings(); // Clear historic PDF buttons and stale print fields.
@@ -1874,6 +1952,7 @@ async function openQuote(id){
   const previousId=quote?.id;
   quote=opened;
   if(previousId!==id){
+    closeBimCadPreview();++bimCadRefreshSerial;
     if(bimCadOpen&&bimCadOpen.quoteId!==id){
       if(bimCadWindow&&!bimCadWindow.closed)bimCadWindow.close();
       bimCadWindow=null;bimCadOpen=null;
@@ -2255,7 +2334,19 @@ $("backGeneralFromChapters").onclick=()=>showStep("general");
 $("backIssuer").onclick=()=>showStep("bimCad");
 $("bimCadRefresh").onclick=()=>guard(refreshBimCad);
 $("bimCadCreateForm").onsubmit=e=>{e.preventDefault();guard(createBimCad)};
+$("bimCadGrid").onchange=e=>{
+ const chapter=e.target.closest("[data-bimcad-chapter]");
+ if(chapter){chapter.disabled=true;guard(()=>setBimCadChapter(chapter.dataset.bimcadChapter,chapter.value));return;}
+ const file=e.target.closest("[data-bimcad-file]");
+ if(file){const selected=file.files?.[0];file.value="";guard(()=>uploadBimCadPreview(file.dataset.bimcadFile,selected));}
+};
+$("bimCadPdfClose").onclick=closeBimCadPreview;
+$("bimCadPdfDialog").addEventListener("close",()=>{if(!$("bimCadPdfDialog").open&&bimCadPreviewUrl)releaseBimCadPreview();});
 $("bimCadGrid").onclick=e=>{
+ const upload=e.target.closest("[data-bimcad-upload]");
+ if(upload){if(!bimCadPropertyBusy)upload.closest("tr").querySelector("[data-bimcad-file]").click();return;}
+ const view=e.target.closest("[data-bimcad-view]");
+ if(view){guard(()=>viewBimCadPreview(view.dataset.bimcadView));return;}
  const open=e.target.closest("[data-bimcad-open]");
  if(open){guard(()=>openBimCad(open.dataset.bimcadOpen));return;}
  const remove=e.target.closest("[data-bimcad-delete]");

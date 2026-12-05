@@ -447,3 +447,16 @@ html[data-presentation="progetti"] .general-document-actions {
 .summary-warnings-list{max-height:min(42vh,340px);overflow-y:auto;overflow-wrap:anywhere;margin:8px 0 0;padding:0 8px 0 30px;font-size:.82rem;line-height:1.45}
 .summary-warnings-list li{padding:7px 4px;border-bottom:1px solid #e2e8f0}
 .summary-warnings-list li:last-child{border-bottom:0}
+
+/* V1.13 BIM-CAD properties and PDF viewer */
+.bimcad-table{min-width:1050px}
+.bimcad-table [data-bimcad-chapter]{min-width:155px;max-width:260px}
+.bimcad-preview-cell{display:flex;flex-direction:column;gap:4px;min-width:170px}
+.bimcad-preview-name{max-width:240px;overflow-wrap:anywhere;font-size:.8rem}
+.bimcad-preview-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bimcad-pdf-dialog{width:min(96vw,1350px);max-width:96vw;height:92vh;max-height:92vh;padding:12px}
+.bimcad-pdf-dialog[open]{display:flex;flex-direction:column}
+.bimcad-pdf-dialog .dialog-title{flex:0 0 auto;gap:10px}
+.bimcad-pdf-dialog h2{overflow-wrap:anywhere}
+.bimcad-pdf-dialog iframe{flex:1;min-height:0;width:100%;border:1px solid #ccd9e5;background:#f3f6f9}
+.bimcad-pdf-dialog a{padding:7px 10px;border-radius:5px;text-decoration:none}

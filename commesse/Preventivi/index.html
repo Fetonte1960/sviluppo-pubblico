@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="it">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Preventivi V1.12.3 — FastPharma Access TEST</title><link rel="stylesheet" href="styles.css?v=1.12.3"></head>
+<title>Preventivi V1.13.0 — FastPharma Access TEST</title><link rel="stylesheet" href="styles.css?v=1.13.0"></head>
 <body>
 <header class="compact-header" hidden>
   <a id="integratedMenuLink" href="/fastpharma-menu" hidden>← Menu generale</a>
@@ -19,7 +19,7 @@
 </header>
 <dialog id="infoDialog" class="app-dialog info-dialog">
  <div class="dialog-title"><h2>Preventivi — informazioni</h2><button type="button" id="closeInfo" class="button-secondary">Chiudi</button></div>
- <p><b>Frontend: <span id="infoVersion">V1.12.3</span></b> · <span id="infoServiceVersion">Servizio: n.d.</span></p>
+ <p><b>Frontend: <span id="infoVersion">V1.13.0</span></b> · <span id="infoServiceVersion">Servizio: n.d.</span></p>
  <p id="storageDescription" class="hint">Frontend GitHub Pages, backend .NET su Render. Modalità archivio in verifica.</p>
  <p id="status" aria-live="polite">Connessione non inizializzata</p>
  <details class="connection-settings"><summary>Connessione demo (avanzate)</summary>
@@ -390,16 +390,16 @@
         </label>
         <button id="bimCadNew" type="submit">+ Nuovo progetto</button>
       </form>
-      <p class="hint">Ogni progetto è associato esclusivamente al preventivo aperto. Il salvataggio del disegno viene indirizzato a questo progetto, con controllo di revisione.</p>
+      <p class="hint">Associa ogni elaborato a un capitolo del documento aperto e carica un'anteprima PDF (massimo 6 MB).</p>
       <div class="bimcad-table-wrap">
         <table class="bimcad-table">
           <thead><tr>
-            <th>Progetto</th><th>Tipologia</th><th>Revisione</th><th>Ultimo salvataggio</th><th>Operazioni</th>
+            <th>Progetto</th><th>Tipologia</th><th>Revisione</th><th>Ultimo salvataggio</th><th>Capitolo</th><th>Anteprima PDF</th><th>Operazioni</th>
           </tr></thead>
-          <tbody id="bimCadGrid"><tr><td colspan="5">Nessun progetto caricato</td></tr></tbody>
+          <tbody id="bimCadGrid"><tr><td colspan="7">Nessun progetto caricato</td></tr></tbody>
         </table>
       </div>
-      <p id="bimCadFeedback" class="hint" aria-live="polite">I progetti dimostrativi sono temporanei finché Preventivi non sarà collegato al proprio archivio PostgreSQL.</p>
+      <p id="bimCadFeedback" class="hint" aria-live="polite">Apri un documento per consultare gli elaborati associati.</p>
     <div class="next-step"><button type="button" id="bimCadNext">Vai a 4 · Corpo preventivo</button></div>
     </div>
   </section>
@@ -546,5 +546,9 @@
     </div>
   </section>
 </main>
-<script src="app.js?v=1.12.3"></script>
+<dialog id="bimCadPdfDialog" class="app-dialog bimcad-pdf-dialog" aria-label="Anteprima PDF">
+  <div class="dialog-title"><h2 id="bimCadPdfTitle">Anteprima PDF</h2><div class="bimcad-preview-actions"><a id="bimCadPdfDownload" class="button-secondary" download>Scarica PDF</a><button type="button" id="bimCadPdfClose">Chiudi</button></div></div>
+  <iframe id="bimCadPdfFrame" title="Visualizzazione anteprima PDF"></iframe>
+</dialog>
+<script src="app.js?v=1.13.0"></script>
 </body></html>
