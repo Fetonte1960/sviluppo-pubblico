@@ -416,3 +416,11 @@ html[data-presentation="progetti"] #issuerApplyToQuote,
 html[data-presentation="progetti"] .general-document-actions {
   display: none !important;
 }
+
+/* V1.11 — economic inputs retain horizontal scrolling on compact screens. */
+.prices-table:has([data-field=internalCost]){min-width:1390px}
+.prices-table:has([data-field=internalCost]) td:nth-child(6),.prices-table:has([data-field=internalCost]) td:nth-child(7),.prices-table:has([data-field=internalCost]) td:nth-child(8){min-width:120px}
+.chapter-totals-table:has([data-total-cost]){min-width:1240px}
+.chapter-totals-table:has([data-total-cost]) td:nth-child(2),.chapter-totals-table:has([data-total-cost]) td:nth-child(3){min-width:55px}
+.chapter-totals-table:has([data-total-cost]) td:nth-child(4),.chapter-totals-table:has([data-total-cost]) td:nth-child(5),.chapter-totals-table:has([data-total-cost]) td:nth-child(6){min-width:115px}
+.chapter-totals-table:has([data-total-cost]) td:nth-child(8){min-width:190px}

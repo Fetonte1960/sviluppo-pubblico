@@ -1,7 +1,7 @@
 "use strict";
 // Demo only. GitHub Pages hosts this static frontend; the authorized API URL is configured explicitly.
 // No Neon credentials, company identity tokens or internal secrets in the frontend.
-const APP_VERSION="1.10.4";
+const APP_VERSION="1.11.0";
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1040,6 +1040,16 @@ async function deleteTemplate(){
     $("templateDelete").disabled=!selectedTemplate()||chapterTemplates.length<=1;
   }
 }
+function economicInputsEnabled(){return !projectMode&&accessMeta?.internalEconomics===true;}
+function chapterEconomicInputsEnabled(){return !projectMode&&accessMeta?.chapterEconomics===true;}
+function inputValue(value){return value==null?"":escapeHtml(value);}
+function validOptionalNumber(value,label){
+ const raw=String(value??"").trim();
+ if(raw==="")return null;
+ const n=Number(raw);
+ if(!Number.isFinite(n)||n<0)throw Error(label+" deve essere un numero non negativo.");
+ return n;
+}
 function renderQuoteChapterSummary(){
   $("chapterCurrentQuote").textContent=quote
     ? quote.reference+" — "+quote.draft.subject:"Nessuna bozza aperta";
@@ -1050,17 +1060,25 @@ function renderQuoteChapterSummary(){
       viewText("Apri o crea un preventivo con capitoli.")+'</p>';
     return;
   }
-  host.innerHTML='<div class="chapter-totals-scroll"><table class="chapter-totals-table">'+
+  const economics=chapterEconomicInputsEnabled();
+  host.innerHTML=(economicInputsEnabled()&&!economics
+    ? '<p class="hint">Costo e ricarico dei capitoli non ancora abilitati: protezione archivio in attesa.</p>':'')+
+    '<div class="chapter-totals-scroll"><table class="chapter-totals-table">'+
     '<thead><tr><th>Capitolo</th><th>Gruppi</th><th>Voci</th>'+
-    '<th>Totale autonomo (€)</th><th>Fonte</th><th>Operazione</th>'+
+    (economics?'<th>Costo di acquisto (€)</th><th>Ricarico (%)</th>':'')+
+    '<th>'+(economics?'Prezzo vendita esplicito (€)':'Totale autonomo (€)')+'</th>'+
+    (economics?'<th>Totale applicato (€)</th>':'')+'<th>Fonte</th><th>Operazione</th>'+
     '</tr></thead><tbody>'+
     [...quote.draft.chapters].sort((a,b)=>a.order-b.order).map(c=>
       '<tr data-chapter-total="'+escapeHtml(c.id)+'">'+
       '<td><strong>'+escapeHtml(c.title)+'</strong></td>'+
       '<td>'+(c.groups||[]).length+'</td><td>'+c.lines.length+'</td>'+
+      (economics?'<td><input data-total-cost aria-label="Costo di acquisto" type="number" min="0" step=".01" value="'+inputValue(c.pricing?.internalCost)+'" placeholder="—"></td>'+
+        '<td><input data-total-markup aria-label="Ricarico percentuale" type="number" min="0" step=".0001" value="'+inputValue(c.pricing?.markupPercent)+'" placeholder="—"></td>':'')+
       '<td><input data-total-amount type="number" min="0" step=".01" '+
-        'value="'+(c.documentedSubtotal==null?'':escapeHtml(c.documentedSubtotal))+
+        'value="'+inputValue(economics&&c.pricing?c.pricing.manualSalePrice:c.documentedSubtotal)+
         '" placeholder="Non indicato"></td>'+
+      (economics?'<td><strong>'+ (c.documentedSubtotal==null?"—":fmt(c.documentedSubtotal))+'</strong></td>':'')+
       '<td><input data-total-source maxlength="240" value="'+
         escapeHtml(c.documentedSubtotalSource||"")+'" placeholder="Contratto, pagina…"></td>'+
       '<td><button type="button" data-save-chapter-total="'+escapeHtml(c.id)+
@@ -1323,7 +1341,7 @@ async function refresh(){
   }
   [catalog,prices,batches,allQuotes,recipients,chapterTemplates]=await Promise.all([
     request("/api/catalog?companyId="+companyId),
-    request("/api/prices/"+companyId),
+    request("/api/prices/"+companyId+(economicInputsEnabled()?"/economics":"")),
     request("/api/batches?companyId="+companyId),
     request("/api/quotes/overview"),
     request("/api/recipients?companyId="+companyId),
@@ -1373,10 +1391,13 @@ function renderPrices(){
     return;
   }
   const priceByWork=new Map(prices.map(p=>[p.workItemId,p]));
+  const economics=economicInputsEnabled();
   host.innerHTML='<table class="prices-table"><thead><tr>'+
     '<th>Codice</th><th>Descrizione</th><th>Categoria</th>'+
-    '<th>Sottocategoria</th><th>U.M.</th><th>Prezzo vendita (€)</th>'+
-    '<th>Azioni</th></tr></thead><tbody>'+
+    '<th>Sottocategoria</th><th>U.M.</th>'+
+    (economics?'<th>Costo di acquisto (€)</th><th>Ricarico (%)</th>':'')+
+    '<th>'+(economics?'Prezzo vendita esplicito (€)':'Prezzo vendita (€)')+'</th>'+
+    (economics?'<th>Prezzo applicato (€)</th>':'')+'<th>Azioni</th></tr></thead><tbody>'+
     matches.map(w=>{
       const p=priceByWork.get(w.id)||{};
       const privateItem=w.scope===1||String(w.scope).toLowerCase()==="private";
@@ -1391,9 +1412,12 @@ function renderPrices(){
         '<td><input data-field="subcategory" aria-label="Sottocategoria '+escapeHtml(w.code)+
           '" maxlength="120" value="'+escapeHtml(w.subcategory||"")+'"'+readonly+'></td>'+
         '<td>'+escapeHtml(w.unit||"—")+'</td>'+
+        (economics?'<td><input data-field="internalCost" aria-label="Costo di acquisto" type="number" min="0" step=".0001" value="'+inputValue(p.internalCost)+'" placeholder="—"></td>'+
+          '<td><input data-field="markupPercent" aria-label="Ricarico percentuale" type="number" min="0" step=".0001" value="'+inputValue(p.markupPercent)+'" placeholder="—"></td>':'')+
         '<td><input data-field="manualSalePrice" type="number" step=".0001" min="0" '+
           'aria-label="Prezzo '+escapeHtml(w.code)+'" placeholder="—" value="'+
           escapeHtml(currentPrice)+'"></td>'+
+        (economics?'<td><strong>'+(p.effectiveSalePrice==null?"—":fmt(p.effectiveSalePrice))+'</strong></td>':'')+
         '<td><button type="button" data-saveprice="'+escapeHtml(w.id)+
           '">Salva</button></td></tr>';
     }).join('')+'</tbody></table>';
@@ -1759,7 +1783,8 @@ function closeCurrentQuote(){
 async function openQuote(id){
   // Validate the actual server response, not only the archive row: this also
   // closes deep-link/programmatic access to documents received from outside.
-  const opened=await request("/api/quotes/"+id+"?companyId="+companyId);
+  const opened=await request("/api/quotes/"+id+"?companyId="+companyId+
+    (!projectMode&&chapterEconomicInputsEnabled()?"&includeInternal=true":""));
   if(projectMode&&!projectEligibleQuote(opened))
     throw Error("Questo documento non è un progetto della nostra organizzazione.");
   const previousId=quote?.id;
@@ -2088,18 +2113,23 @@ $("quoteChapterSummary").onclick=e=>{
   guard(async()=>{
     const chapterId=button.dataset.saveChapterTotal;
     const row=button.closest("[data-chapter-total]");
-    const raw=row.querySelector("[data-total-amount]").value.trim();
+    const amount=validOptionalNumber(row.querySelector("[data-total-amount]").value,"Prezzo di vendita");
     const source=row.querySelector("[data-total-source]").value.trim();
-    const amount=raw===""?null:Number(raw);
-    if(amount!==null&&(!Number.isFinite(amount)||amount<0))
-      throw Error("Il totale autonomo deve essere un importo positivo o nullo.");
     if(amount!==null&&!source)throw Error("Indica la fonte dell'importo autonomo.");
+    const payload={companyId,amount,source:source||null};
+    if(chapterEconomicInputsEnabled()){
+      payload.updateEconomics=true;
+      payload.internalCost=validOptionalNumber(row.querySelector("[data-total-cost]").value,"Costo di acquisto");
+      payload.markupPercent=validOptionalNumber(row.querySelector("[data-total-markup]").value,"Ricarico");
+    }
     const id=quote.id;
-    if(quote)await save();
-    await request("/api/quotes/"+id+"/chapters/"+chapterId+"/total",
-      json("PUT",{companyId,amount,source:amount===null?null:source}));
-    await openQuote(id);
-    status(amount===null?"Totale autonomo rimosso.":"Totale autonomo del capitolo salvato su Neon.");
+    button.disabled=true;
+    try{
+      await save();
+      const saved=await request("/api/quotes/"+id+"/chapters/"+chapterId+"/total",json("PUT",payload));
+      await openQuote(id);
+      status(saved.documentedSubtotal==null?"Dati del capitolo salvati; totale autonomo non definito.":"Totale autonomo del capitolo salvato.");
+    }finally{button.disabled=false;}
   });
 };
 $("templateList").onclick=e=>{
@@ -2225,17 +2255,24 @@ $("priceList").onclick=e=>guard(async()=>{
   const work=catalog.find(w=>w.id===b.dataset.saveprice);
   if(!work)throw Error("Voce non trovata nel catalogo.");
   const isPrivate=work.scope===1||String(work.scope).toLowerCase()==="private";
-  const saleValue=row.querySelector('[data-field="manualSalePrice"]').value.trim();
-  const payload={manualSalePrice:saleValue===""?null:number(saleValue)};
+  const payload={manualSalePrice:validOptionalNumber(row.querySelector('[data-field="manualSalePrice"]').value,"Prezzo di vendita")};
+  if(economicInputsEnabled()){
+    payload.updateEconomics=true;
+    payload.internalCost=validOptionalNumber(row.querySelector('[data-field="internalCost"]').value,"Costo di acquisto");
+    payload.markupPercent=validOptionalNumber(row.querySelector('[data-field="markupPercent"]').value,"Ricarico");
+  }
   if(isPrivate){
     payload.category=row.querySelector('[data-field="category"]').value.trim();
     payload.subcategory=row.querySelector('[data-field="subcategory"]').value.trim();
     if(!payload.category)throw Error("La categoria è obbligatoria.");
   }
-  if(quote)await save();
-  await request("/api/prices/"+companyId+"/"+b.dataset.saveprice,json("PUT",payload));
-  await refresh();
-  status("Voce "+work.code+" aggiornata nel prezziario dell'emittente.");
+  b.disabled=true;
+  try{
+    if(quote)await save();
+    await request("/api/prices/"+companyId+"/"+b.dataset.saveprice,json("PUT",payload));
+    await refresh();
+    status("Voce "+work.code+" aggiornata nel prezziario dell'emittente.");
+  }finally{b.disabled=false;}
 });
 $("editor").onclick=e=>guard(async()=>{
   const groupButton=e.target.closest("[data-group-select]");

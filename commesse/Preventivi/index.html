@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="it">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Preventivi V1.10.4 — FastPharma Access TEST</title><link rel="stylesheet" href="styles.css?v=1.10.4"></head>
+<title>Preventivi V1.11.0 — FastPharma Access TEST</title><link rel="stylesheet" href="styles.css?v=1.11.0"></head>
 <body>
 <header class="compact-header" hidden>
   <a id="integratedMenuLink" href="/fastpharma-menu" hidden>← Menu generale</a>
@@ -19,7 +19,7 @@
 </header>
 <dialog id="infoDialog" class="app-dialog info-dialog">
  <div class="dialog-title"><h2>Preventivi — informazioni</h2><button type="button" id="closeInfo" class="button-secondary">Chiudi</button></div>
- <p><b>Frontend: <span id="infoVersion">V1.10.4</span></b> · <span id="infoServiceVersion">Servizio: n.d.</span></p>
+ <p><b>Frontend: <span id="infoVersion">V1.11.0</span></b> · <span id="infoServiceVersion">Servizio: n.d.</span></p>
  <p id="storageDescription" class="hint">Frontend GitHub Pages, backend .NET su Render. Modalità archivio in verifica.</p>
  <p id="status" aria-live="polite">Connessione non inizializzata</p>
  <details class="connection-settings"><summary>Connessione demo (avanzate)</summary>
@@ -341,7 +341,7 @@
         <p class="hint">Le modifiche all'archivio non cambiano i capitoli già inseriti nei preventivi.</p>
         <div id="chapterTotalsSection" class="general-section">
           <h3>Totali autonomi dei capitoli del preventivo</h3>
-          <p class="hint">Per ogni capitolo puoi indicare un totale contrattuale, diverso dalla somma delle voci. In stampa vengono mostrati i prezzi delle singole voci solo quando il dettaglio è completamente valorizzato.</p>
+          <p class="hint">Per ogni capitolo puoi indicare un totale autonomo, diverso dalla somma delle voci. Il prezzo di vendita esplicito prevale su costo e ricarico. In stampa vengono mostrati i prezzi delle voci solo quando il dettaglio è completamente valorizzato.</p>
           <div id="quoteChapterSummary" aria-live="polite"></div>
         </div>
       </article>
@@ -511,7 +511,7 @@
     <div class="prices-workspace">
       <div class="prices-title">
         <h2>5. Prezziario</h2>
-        <p class="hint">Archivio voci per categoria e sottocategoria, con prezzo di vendita per l'emittente. I prezzi assenti rimangono vuoti. Costi interni e ricarichi non sono mostrati al browser.</p>
+        <p class="hint">Archivio voci per categoria e sottocategoria. Nell'accesso autorizzato: il prezzo di vendita esplicito prevale; se assente, costo di acquisto × (1 + ricarico / 100). Un campo vuoto non equivale a zero.</p>
       </div>
       <div class="prices-filters">
         <label>Cerca voce<input id="priceSearch" type="search" placeholder="Codice, descrizione, categoria…"></label>
@@ -522,5 +522,5 @@
     </div>
   </section>
 </main>
-<script src="app.js?v=1.10.4"></script>
+<script src="app.js?v=1.11.0"></script>
 </body></html>
