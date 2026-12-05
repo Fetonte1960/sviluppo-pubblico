@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="it">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Preventivi V1.11.0 — FastPharma Access TEST</title><link rel="stylesheet" href="styles.css?v=1.11.0"></head>
+<title>Preventivi V1.12.0 — FastPharma Access TEST</title><link rel="stylesheet" href="styles.css?v=1.12.0"></head>
 <body>
 <header class="compact-header" hidden>
   <a id="integratedMenuLink" href="/fastpharma-menu" hidden>← Menu generale</a>
@@ -19,7 +19,7 @@
 </header>
 <dialog id="infoDialog" class="app-dialog info-dialog">
  <div class="dialog-title"><h2>Preventivi — informazioni</h2><button type="button" id="closeInfo" class="button-secondary">Chiudi</button></div>
- <p><b>Frontend: <span id="infoVersion">V1.11.0</span></b> · <span id="infoServiceVersion">Servizio: n.d.</span></p>
+ <p><b>Frontend: <span id="infoVersion">V1.12.0</span></b> · <span id="infoServiceVersion">Servizio: n.d.</span></p>
  <p id="storageDescription" class="hint">Frontend GitHub Pages, backend .NET su Render. Modalità archivio in verifica.</p>
  <p id="status" aria-live="polite">Connessione non inizializzata</p>
  <details class="connection-settings"><summary>Connessione demo (avanzate)</summary>
@@ -103,6 +103,21 @@
     </details>
     <section class="general-document-actions">
       <h3>Gestione del preventivo in elaborazione</h3>
+      <section id="economicSummaryBox" class="economic-summary" aria-label="Riepilogo economico" hidden>
+        <div class="economic-summary-grid">
+          <label>Ricavi<input id="summaryRevenue" readonly value="—"></label>
+          <label>Costi<input id="summaryCost" readonly value="—"></label>
+          <label>Utile<input id="summaryProfit" readonly value="—"></label>
+          <label>Margine %<input id="summaryMargin" readonly value="—"></label>
+          <label>Validato il<input id="summaryValidatedAt" readonly value="—"></label>
+          <div class="economic-summary-buttons">
+            <button type="button" id="summaryRefresh" disabled>Aggiorna</button>
+            <button type="button" id="summaryValidate" disabled>Valida</button>
+          </div>
+        </div>
+        <p id="summaryFeedback" class="hint" role="status" aria-live="polite"></p>
+        <p id="summaryLastValidated" class="hint" hidden></p>
+      </section>
       <div class="actionbar document-buttons">
         <button type="button" id="save" disabled>Salva bozza</button>
         <button type="button" id="revision" disabled>Archivia revisione</button>
@@ -522,5 +537,5 @@
     </div>
   </section>
 </main>
-<script src="app.js?v=1.11.0"></script>
+<script src="app.js?v=1.12.0"></script>
 </body></html>

@@ -1,7 +1,7 @@
 "use strict";
 // Demo only. GitHub Pages hosts this static frontend; the authorized API URL is configured explicitly.
 // No Neon credentials, company identity tokens or internal secrets in the frontend.
-const APP_VERSION="1.11.0";
+const APP_VERSION="1.12.0";
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -836,8 +836,76 @@ async function saveRecipient(){
     "Destinatario DEMO importato da Contatti."):
     (isNew?"Destinatario creato nella demo.":"Destinatario aggiornato."));
 }
+let economicSummaryState=null, economicSummaryBusy=false, economicSummarySerial=0;
+function summaryEnabled(){return !projectMode&&accessMeta?.economicSummary===true;}
+function summaryMoney(n){return n==null?"Da definire":fmt(n);}
+function summaryPct(n){return n==null?"Da definire":Number(n).toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2})+" %";}
+function summaryDate(v){return v?new Date(v).toLocaleString("it-IT"):"Non ancora validato";}
+function renderEconomicSummary(){
+  const enabled=summaryEnabled();
+  $("economicSummaryBox").hidden=!enabled;
+  const s=economicSummaryState?.quoteId===quote?.id?economicSummaryState:null;
+  const c=s?.current,v=s?.validated;
+  $("summaryRevenue").value=c?summaryMoney(c.revenue):"—";
+  $("summaryCost").value=c?summaryMoney(c.cost):"—";
+  $("summaryProfit").value=c?summaryMoney(c.profit):"—";
+  $("summaryMargin").value=c?summaryPct(c.marginPercent):"—";
+  $("summaryValidatedAt").value=quote?(s?(v?summaryDate(v.validatedAt):s.storageReady?"Non ancora validato":"Non disponibile"):"—"):"—";
+  $("summaryRefresh").disabled=!enabled||!quote||economicSummaryBusy;
+  $("summaryValidate").disabled=!enabled||!quote||economicSummaryBusy||!s?.storageReady||!c?.complete;
+  const messages=[];
+  if(!quote)messages.push("Apri un preventivo.");
+  else if(!s)messages.push("Premi Aggiorna per leggere i valori del preventivo salvato.");
+  else {
+    messages.push("Ricavi e costi stimati dell’emittente, IVA esclusa. Aggiorna non modifica i dati validati.");
+    if(c?.missing?.length)messages.push(c.missing.join(" "));
+    if(!s.storageReady)messages.push("Validazione non ancora disponibile: archivio consolidato da abilitare.");
+    else if(s.stale)messages.push("Preventivo modificato dopo l’ultima validazione.");
+  }
+  $("summaryFeedback").textContent=messages.join(" ");
+  $("summaryLastValidated").hidden=!v;
+  $("summaryLastValidated").textContent=v?"Ultimi valori consolidati: Ricavi "+summaryMoney(v.revenue)+" · Costi "+summaryMoney(v.cost)+" · Utile "+summaryMoney(v.profit)+" · Margine "+summaryPct(v.marginPercent):"";
+}
+function resetEconomicSummary(){
+  ++economicSummarySerial; economicSummaryState=null; renderEconomicSummary();
+}
+async function refreshEconomicSummary(){
+  if(!summaryEnabled()||!quote)return;
+  const id=quote.id,company=companyId,serial=++economicSummarySerial;
+  const result=await request("/api/quotes/"+id+"/economic-summary?companyId="+encodeURIComponent(company));
+  if(serial!==economicSummarySerial||quote?.id!==id||companyId!==company)return;
+  economicSummaryState={...result,quoteId:id};
+  renderEconomicSummary();
+}
+async function updateEconomicSummary(){
+  if(!summaryEnabled()||!quote||economicSummaryBusy)return;
+  const id=quote.id;
+  economicSummaryBusy=true;renderEconomicSummary();
+  try{
+    // Use the last saved document; the action is strictly read-only.
+    await refreshEconomicSummary();
+    if(quote?.id===id)status("Riepilogo ricalcolato dalla bozza salvata.");
+  }finally{economicSummaryBusy=false;renderEconomicSummary();}
+}
+async function validateEconomicSummary(){
+  if(!summaryEnabled()||!quote||economicSummaryBusy)return;
+  const s=economicSummaryState;
+  if(s?.quoteId!==quote.id||!s.storageReady||!s.current?.complete)
+    throw Error("Aggiorna il riepilogo completo prima di validare.");
+  const id=quote.id,company=companyId,hash=s.current.fingerprint;
+  economicSummaryBusy=true;renderEconomicSummary();
+  try{
+    await request("/api/quotes/"+id+"/economic-summary/validate",json("POST",{companyId:company,fingerprint:hash}));
+    if(quote?.id===id&&companyId===company){
+      await refreshEconomicSummary();
+      status("Riepilogo economico validato e consolidato.");
+    }
+  }finally{economicSummaryBusy=false;renderEconomicSummary();}
+}
 function renderGeneralQuote(){
   const exists=Boolean(quote);
+  if(economicSummaryState?.quoteId!==quote?.id)resetEconomicSummary();
+  else renderEconomicSummary();
   // Never leave another issuer's print metadata visible after switching company.
   if(!exists)$("printedArchiveList").innerHTML=
     '<p class="hint">Apri un preventivo per vedere le stampe.</p>';
@@ -1798,7 +1866,11 @@ async function openQuote(id){
     if(toolMode==="editLine")toolMode="line";
     $("chapterFilter").value="all";
   }
+  resetEconomicSummary();
   renderFinancialSettings();renderQuote();renderGeneralQuote();renderQuoteChapterSummary();
+  if(summaryEnabled())void refreshEconomicSummary().catch(e=>{
+    if(quote?.id===id)$("summaryFeedback").textContent="Riepilogo non disponibile: "+e.message;
+  });
   void refreshPrintedArchive();
   void refreshReceivedPdf();
 }
@@ -1926,7 +1998,7 @@ async function pricePreview(){
   await save();
   const plan=await request("/api/quotes/"+quote.id+"/price-preview?companyId="+companyId);
   if(!plan.preview.changes.length){viewAlert("Nessuna differenza. Prezzi manuali bloccati invariati.");return}
-  const description=plan.preview.changes.map(c=>c.description+": "+fmt(c.before)+" → "+fmt(c.after)).join("\n");
+  const description=plan.preview.changes.map(c=>c.description+": "+fmt(c.before)+" → "+fmt(c.after)+(c.internalChanged?" · aggiornati anche i dati interni di costo/ricarico":"")).join("\n");
   if(!viewConfirm("Confermi una NUOVA REVISIONE con questi aggiornamenti?\n\n"+description+
     "\n\nTotale prima: "+fmt(plan.preview.previousTotal)+"\nTotale dopo: "+fmt(plan.preview.proposedTotal)))return;
   await request("/api/quotes/"+quote.id+"/apply-prices",json("POST",{
@@ -2105,6 +2177,8 @@ $("recipientNew").onclick=()=>guard(async()=>{
 $("recipientCancel").onclick=renderRecipientForm;
 $("recipientForm").onsubmit=e=>{e.preventDefault();guard(saveRecipient)};
 $("generalSave").onclick=()=>guard(saveGeneral);
+$("summaryRefresh").onclick=()=>guard(updateEconomicSummary);
+$("summaryValidate").onclick=()=>guard(validateEconomicSummary);
 $("saveQuoteCommessa").onclick=()=>guard(saveCommessaLink);
 $("quoteChapterSummary").onclick=e=>{
   if(projectMode)return; // Commercial chapter totals are edited only in Preventivi.

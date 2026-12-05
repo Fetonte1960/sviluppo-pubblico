@@ -424,3 +424,14 @@ html[data-presentation="progetti"] .general-document-actions {
 .chapter-totals-table:has([data-total-cost]) td:nth-child(2),.chapter-totals-table:has([data-total-cost]) td:nth-child(3){min-width:55px}
 .chapter-totals-table:has([data-total-cost]) td:nth-child(4),.chapter-totals-table:has([data-total-cost]) td:nth-child(5),.chapter-totals-table:has([data-total-cost]) td:nth-child(6){min-width:115px}
 .chapter-totals-table:has([data-total-cost]) td:nth-child(8){min-width:190px}
+
+/* V1.12: concise read-only economic forecast above document actions. */
+.economic-summary{border:1px solid #d5e0eb;border-radius:6px;padding:8px 10px;margin:0 0 10px;background:#f7fafc}
+.economic-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(100px,1fr)) minmax(175px,1.3fr) auto;gap:8px;align-items:end}
+.economic-summary-grid label{margin:0;font-weight:600;font-size:.78rem;color:#354b64}
+.economic-summary-grid input{margin-top:3px;padding:6px 7px;background:#fff;font-size:.84rem;font-variant-numeric:tabular-nums;cursor:default}
+.economic-summary-buttons{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.economic-summary-buttons button{padding:7px 10px}
+.economic-summary p{margin:6px 0 0}
+@media(max-width:1050px){.economic-summary-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:520px){.economic-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.economic-summary-buttons{grid-column:1/-1}}
