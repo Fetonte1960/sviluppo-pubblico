@@ -1,7 +1,7 @@
 "use strict";
 // Demo only. GitHub Pages hosts this static frontend; the authorized API URL is configured explicitly.
 // No Neon credentials, company identity tokens or internal secrets in the frontend.
-const APP_VERSION="1.12.1";
+const APP_VERSION="1.12.2";
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -858,7 +858,7 @@ function renderEconomicSummary(){
   else if(!s)messages.push("Premi Aggiorna per leggere i valori del preventivo salvato.");
   else {
     messages.push("Ricavi dal preventivo salvato; costi di acquisto dal Prezziario corrente e dai capitoli a corpo. IVA esclusa. Aggiorna non modifica i dati validati.");
-    if(c?.missing?.length)messages.push(c.missing.join(" "));
+    if(c?.missing?.length)messages.push("Attenzione: costi mancanti conteggiati a zero; utile e margine possono essere sovrastimati. "+c.missing.join(" "));
     if(!s.storageReady)messages.push("Validazione non ancora disponibile: archivio consolidato da abilitare.");
     else if(s.stale)messages.push("Preventivo o costi modificati dopo l’ultima validazione.");
   }
