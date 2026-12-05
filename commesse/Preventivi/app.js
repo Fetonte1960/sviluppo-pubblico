@@ -1,7 +1,7 @@
 "use strict";
 // Demo only. GitHub Pages hosts this static frontend; the authorized API URL is configured explicitly.
 // No Neon credentials, company identity tokens or internal secrets in the frontend.
-const APP_VERSION="1.12.0";
+const APP_VERSION="1.12.1";
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -857,10 +857,10 @@ function renderEconomicSummary(){
   if(!quote)messages.push("Apri un preventivo.");
   else if(!s)messages.push("Premi Aggiorna per leggere i valori del preventivo salvato.");
   else {
-    messages.push("Ricavi e costi stimati dell’emittente, IVA esclusa. Aggiorna non modifica i dati validati.");
+    messages.push("Ricavi dal preventivo salvato; costi di acquisto dal Prezziario corrente e dai capitoli a corpo. IVA esclusa. Aggiorna non modifica i dati validati.");
     if(c?.missing?.length)messages.push(c.missing.join(" "));
     if(!s.storageReady)messages.push("Validazione non ancora disponibile: archivio consolidato da abilitare.");
-    else if(s.stale)messages.push("Preventivo modificato dopo l’ultima validazione.");
+    else if(s.stale)messages.push("Preventivo o costi modificati dopo l’ultima validazione.");
   }
   $("summaryFeedback").textContent=messages.join(" ");
   $("summaryLastValidated").hidden=!v;
@@ -884,7 +884,7 @@ async function updateEconomicSummary(){
   try{
     // Use the last saved document; the action is strictly read-only.
     await refreshEconomicSummary();
-    if(quote?.id===id)status("Riepilogo ricalcolato dalla bozza salvata.");
+    if(quote?.id===id)status("Riepilogo ricalcolato dal preventivo e dai costi correnti.");
   }finally{economicSummaryBusy=false;renderEconomicSummary();}
 }
 async function validateEconomicSummary(){
