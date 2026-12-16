@@ -1,7 +1,7 @@
 "use strict";
 // Demo only. GitHub Pages hosts this static frontend; the authorized API URL is configured explicitly.
 // No Neon credentials, company identity tokens or internal secrets in the frontend.
-const APP_VERSION="1.15.2";
+const APP_VERSION="1.15.3";
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1209,7 +1209,7 @@ function bimCadFeedback(text,isError=false){
   $("bimCadFeedback").style.color=isError?"#aa3030":"#236858";
 }
 let bimCadExcel=[],bimCadExcelEnabled=false,bimCadExcelImportEnabled=false,bimCadImportPlan=null;
-let bimCadProperties=[],bimCadChapters=[],bimCadRefreshSerial=0,bimCadPropertyBusy=false,bimCadPreviewUrl=null,bimCadPreviewSerial=0;
+let bimCadProperties=[],bimCadChapters=[],bimCadChapterTemplates=[],bimCadRefreshSerial=0,bimCadPropertyBusy=false,bimCadPreviewUrl=null,bimCadPreviewSerial=0;
 function bimCadPropertiesEnabled(){return accessMeta?.bimCadProperties===true;}
 function bimCadContextMatches(ids){return quote?.id===ids.quoteId&&companyId===ids.companyId;}
 function bimCadProjectPath(id,action){return "/api/bim-cad/projects/"+encodeURIComponent(id)+"/"+action;}
@@ -1218,9 +1218,10 @@ function bimCadPropertiesCells(project){
   if(!bimCadPropertiesEnabled())return '<td>—</td><td>—</td>';
   const prop=bimCadProperties.find(p=>p.projectId===project.id),chapter=prop?.chapterId||"";
   const disabled=bimCadPropertyBusy?" disabled":"";
+  const current=bimCadChapters.find(c=>c.id===chapter),selected=chapter?(current?.templateId||""):(prop?.templateId||"");
   const options='<option value="">Non associato</option>'+
-    (chapter&&!bimCadChapters.some(c=>c.id===chapter)?'<option value="'+escapeHtml(chapter)+'" selected>Capitolo non più presente</option>':'')+
-    bimCadChapters.map(c=>'<option value="'+escapeHtml(c.id)+'"'+(chapter===c.id?' selected':'')+'>'+escapeHtml(c.title)+'</option>').join("");
+    ((chapter||selected)&&!bimCadChapterTemplates.some(c=>c.id===selected)?'<option value="legacy" disabled selected>'+escapeHtml((current?.title||"Capitolo non più presente")+" (associazione precedente)")+'</option>':'')+
+    bimCadChapterTemplates.map(c=>'<option value="'+escapeHtml(c.id)+'"'+(selected===c.id?' selected':'')+'>'+escapeHtml(c.title)+'</option>').join("");
   return '<td><select aria-label="Capitolo" data-bimcad-chapter="'+escapeHtml(project.id)+'"'+disabled+'>'+options+'</select></td>'+
     '<td><div class="bimcad-preview-cell">'+
     (prop?.fileName?'<span class="bimcad-preview-name" title="'+escapeHtml(prop.fileName)+'">'+escapeHtml(prop.fileName)+'</span>':'<span class="hint">Nessun PDF</span>')+
@@ -1265,14 +1266,14 @@ async function downloadBimCadExcel(id){
   try{link.href=url;link.download=p.fileName;document.body.appendChild(link);link.click();}
   finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 }
-async function setBimCadChapter(id,chapterId){
+async function setBimCadChapter(id,templateId){
   if(bimCadPropertyBusy)return;
   const ids=bimCadQuoteContext();bimCadPropertyBusy=true;
   try{
     await request("/api/bim-cad/properties"+bimCadQuery(ids)); // read-only wake-up before a single write
     if(!bimCadContextMatches(ids))return;
-    await request(bimCadProjectPath(id,"chapter"),json("PUT",{...ids,chapterId:chapterId||null}));
-    if(bimCadContextMatches(ids))bimCadFeedback("Capitolo associato.");
+    await request(bimCadProjectPath(id,"chapter-template"),json("PUT",{...ids,templateId:templateId||null}));
+    if(bimCadContextMatches(ids))bimCadFeedback("Destinazione associata. Il capitolo sarà inserito con Aggiorna preventivo, se assente.");
   }finally{bimCadPropertyBusy=false;if(bimCadContextMatches(ids))await refreshBimCad();}
 }
 async function uploadBimCadPreview(id,file){
@@ -1363,7 +1364,7 @@ async function refreshBimCad(){
   if(!quote){
     bimCadProjects=[];
     $("bimCadQuoteLabel").textContent=viewText("Apri prima un preventivo da Generale.");
-    bimCadProperties=[];bimCadChapters=[];bimCadExcel=[];bimCadExcelEnabled=false;bimCadExcelImportEnabled=false;
+    bimCadProperties=[];bimCadChapters=[];bimCadChapterTemplates=[];bimCadExcel=[];bimCadExcelEnabled=false;bimCadExcelImportEnabled=false;
     renderBimExcelUpdateButton();
     $("bimCadGrid").innerHTML='<tr><td colspan="8">Nessun documento aperto</td></tr>';
     return;
@@ -1377,6 +1378,7 @@ async function refreshBimCad(){
   if(serial!==bimCadRefreshSerial||!bimCadContextMatches(ids))return;
   bimCadProjects=list;bimCadTypes=types;
   bimCadProperties=metadata?.properties||[];bimCadChapters=metadata?.chapters||[];
+  bimCadChapterTemplates=metadata?.chapterTemplates||[];
   bimCadExcel=metadata?.excel||[];bimCadExcelEnabled=metadata?.excelEnabled===true;
   bimCadExcelImportEnabled=metadata?.excelImportEnabled===true;
   renderBimExcelUpdateButton();
@@ -2029,7 +2031,7 @@ async function save(){await request("/api/quotes/"+quote.id+"/draft?companyId="+
 function clearOpenedQuote(){
   if(bimCadWindow&&!bimCadWindow.closed)bimCadWindow.close();
   bimCadWindow=null;bimCadOpen=null;bimCadProjects=[];bimCadTypes=[];
-  closeBimCadPreview();++bimCadRefreshSerial;bimCadProperties=[];bimCadChapters=[];bimCadExcel=[];bimCadExcelEnabled=false;
+  closeBimCadPreview();++bimCadRefreshSerial;bimCadProperties=[];bimCadChapters=[];bimCadChapterTemplates=[];bimCadExcel=[];bimCadExcelEnabled=false;
   quote=null;lineSourceProjectNames.clear();selectedLineId=null;pendingChapterFocus=null;
   if(toolMode==="editLine"){toolMode="line";showTool("line");}
   renderFinancialSettings(); // Clear historic PDF buttons and stale print fields.

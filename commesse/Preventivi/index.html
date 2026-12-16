@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="it">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Preventivi V1.15.2 — FastPharma Access TEST</title><link rel="stylesheet" href="styles.css?v=1.15.2"></head>
+<title>Preventivi V1.15.3 — FastPharma Access TEST</title><link rel="stylesheet" href="styles.css?v=1.15.3"></head>
 <body>
 <header class="compact-header" hidden>
   <a id="integratedMenuLink" href="/fastpharma-menu" hidden>← Menu generale</a>
@@ -19,7 +19,7 @@
 </header>
 <dialog id="infoDialog" class="app-dialog info-dialog">
  <div class="dialog-title"><h2>Preventivi — informazioni</h2><button type="button" id="closeInfo" class="button-secondary">Chiudi</button></div>
- <p><b>Frontend: <span id="infoVersion">V1.15.2</span></b> · <span id="infoServiceVersion">Servizio: n.d.</span></p>
+ <p><b>Frontend: <span id="infoVersion">V1.15.3</span></b> · <span id="infoServiceVersion">Servizio: n.d.</span></p>
  <p id="storageDescription" class="hint">Frontend GitHub Pages, backend .NET su Render. Modalità archivio in verifica.</p>
  <p id="status" aria-live="polite">Connessione non inizializzata</p>
  <details class="connection-settings"><summary>Connessione demo (avanzate)</summary>
@@ -391,7 +391,7 @@
         </label>
         <button id="bimCadNew" type="submit">+ Nuovo progetto</button>
       </form>
-      <p class="hint">Usa <strong>Carica Excel</strong>, accanto al nome del progetto, per il foglio originale (.xls, .xlsx, .xlsm): il computo viene normalizzato al caricamento. Carica PDF è riservato all'anteprima grafica. Associa il progetto al capitolo prima di aggiornare il preventivo. Massimo 6 MB per file.</p>
+      <p class="hint">Usa <strong>Carica Excel</strong>, accanto al nome del progetto, per il foglio originale (.xls, .xlsx, .xlsm): il computo viene normalizzato al caricamento. Carica PDF è riservato all'anteprima grafica. Seleziona il capitolo dall'archivio: sarà inserito nel preventivo solo con Aggiorna preventivo, se assente. Massimo 6 MB per file.</p>
       <div class="bimcad-table-wrap">
         <table class="bimcad-table">
           <thead><tr>
@@ -557,5 +557,5 @@
   <div class="dialog-title"><h2 id="bimCadPdfTitle">Anteprima PDF</h2><div class="bimcad-preview-actions"><a id="bimCadPdfDownload" class="button-secondary" download>Scarica PDF</a><button type="button" id="bimCadPdfClose">Chiudi</button></div></div>
   <iframe id="bimCadPdfFrame" title="Visualizzazione anteprima PDF"></iframe>
 </dialog>
-<script src="app.js?v=1.15.2"></script>
+<script src="app.js?v=1.15.3"></script>
 </body></html>
