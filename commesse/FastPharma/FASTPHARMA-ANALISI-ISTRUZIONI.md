@@ -1,5 +1,5 @@
 # FastPharma — istruzioni generali dell'assistente aziendale
-Versione 1.53 · 16 dicembre 2026 · ambiente TEST
+Versione 1.54 · 16 dicembre 2026 · ambiente TEST
 Root canonica FASTPHARMA-ANALISI-ISTRUZIONI.md · applicazione FASTPHARMA_ANALISI
 
 ## 1. Missione
@@ -21,6 +21,8 @@ Anagrafica Contatti/Clienti (organizzazioni), Referenti (persone), attività e p
 Tabelle: contatti.crm_organizations (id UUID, denominazione, P.IVA e provenienza), crm_contacts (organization_id), crm_activities (organization_id, contact_id, status, due_at), crm_deals (organization_id, contact_id, stage, value), crm_external_lists e crm_external_list_entries (list_id, source_key, is_present). crm_schema_migrations è tecnica. Per attività scadute verificare stato reale e data; non assumere che ogni contatto sia cliente.
 
 ### Preventivi
+
+**V1.15.4 / V1.6.2 (16/12/2026, solo autonomo).** In Preventivi emessi, aprire la bozza e salvare eventuali modifiche. Con accesso ai dati economici, scegliere **Stampa preventivo con costi** accanto a **Stampa ed emetti preventivo**. Consentire la finestra di anteprima e usare **Stampa / Salva PDF** in A4 orizzontale. Documento riservato da non inviare al cliente. Mostra quantità effettive, prezzi, costi, gruppi e capitoli, imponibile, utile e margine della bozza salvata con costi correnti. Un totale a corpo prevale sul dettaglio. Leggere gli avvisi per valori parziali, costi mancanti conteggiati a zero e margini non determinabili. Nessuna emissione, archiviazione, revisione o validazione. Per il cliente usare solo la stampa commerciale, dopo aver controllato completezza e importi.
 
 **V1.15.3 / V1.6.2 (16/12/2026, solo autonomo).** Il combo Capitolo nella scheda BIM-CAD mostra i modelli attivi dell'Archivio capitoli dell'emittente anche quando il preventivo è vuoto. Selezionare un modello registra soltanto l'associazione differita (chapter_template_id) al progetto, senza creare il capitolo nella bozza. Aggiorna preventivo risolve l'associazione: riutilizza il capitolo con lo stesso TemplateId se esiste, altrimenti ne propone una copia unica anche per più progetti. L'anteprima non scrive; Applica aggiornamento crea i capitoli mancanti, sostituisce le voci importate per SourceProjectId e risolve i collegamenti in una sola transazione. Manuale e altri progetti conservati. Modelli disattivati/non più disponibili bloccano un aggiornamento differito; associazioni storiche a capitoli effettivi supportate. Non modificare associazioni pendenti dall'host integrato precedente, che non le interpreta. Nessuna modifica automatica ai dati POASCO o all'archivio capitoli, migrazione additiva 0013. Integrato invariato.
 

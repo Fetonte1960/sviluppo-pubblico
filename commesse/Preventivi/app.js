@@ -1,7 +1,7 @@
 "use strict";
 // Demo only. GitHub Pages hosts this static frontend; the authorized API URL is configured explicitly.
 // No Neon credentials, company identity tokens or internal secrets in the frontend.
-const APP_VERSION="1.15.3";
+const APP_VERSION="1.15.4";
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -334,6 +334,7 @@ function updateModeControls(){
     '<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.details.name)+'</option>').join("");
   if(ours.some(c=>c.id===previous))$("ownRecipient").value=previous;
   $("pdf").hidden=incoming;
+  renderCostPrintButton();
   $("printSetupDetails").hidden=incoming;
   const originalReady=incoming && quote?.nostraOrganizzazione===false;
   $("receivedPdfPanel").hidden=!originalReady;
@@ -919,6 +920,7 @@ async function validateEconomicSummary(){
   }finally{economicSummaryBusy=false;renderEconomicSummary();}
 }
 function renderGeneralQuote(){
+  renderCostPrintButton();
   const exists=Boolean(quote);
   if(economicSummaryState?.quoteId!==quote?.id)resetEconomicSummary();
   else renderEconomicSummary();
@@ -2769,6 +2771,102 @@ $("printSaveSetup").onclick=()=>guard(async()=>{
   await save();
   status("Impostazioni di stampa salvate sul preventivo.");
 });
+// Internal preview. Never submit the commercial print or draft endpoints.
+function canPrintCosts(){
+  return summaryEnabled() && economicInputsEnabled() && quoteDirection==="emessi" &&
+    !!quote && quoteMode(quote)==="emessi" && quote.companyId===companyId;
+}
+function renderCostPrintButton(){
+  const b=$("printCosts");
+  b.hidden=!canPrintCosts();
+  b.disabled=b.hidden;
+}
+function costPrintHtml(q,t,s){
+  const e=escapeHtml,d=q.draft,c=s.current;
+  const indexed=(items,key)=>new Map((items||[]).map(x=>[x[key],x]));
+  const chapters=indexed(t.chapters,"chapterId"),groups=indexed(t.groups,"groupId"),lines=indexed(t.lines,"lineId");
+  const ordered=xs=>[...(xs||[])].sort((a,b)=>a.order-b.order);
+  const number=v=>v==null?"—":Number(v).toLocaleString("it-IT",{maximumFractionDigits:6});
+  const money=v=>v==null?"—":fmt(v);
+  const round=v=>Math.round((v+Number.EPSILON*Math.max(1,v))*100)/100;
+  const rows=[];
+  const banner=(cls,name,cost,sale)=>'<tr class="'+cls+'"><td colspan="5">'+name+'</td><td>'+money(cost)+'</td><td>'+money(sale)+'</td></tr>';
+  function detail(l){
+    const a=lines.get(l.id);
+    const cost=l.verify?null:l.internalCost;
+    const value=cost==null||a.effectiveQuantity==null?null:cost*a.effectiveQuantity;
+    rows.push('<tr><td>'+e(l.code)+' · '+e(l.description)+(l.verify?' <b>Da verificare</b>':'')+
+      '</td><td>'+e(l.unit)+'</td><td>'+number(a.effectiveQuantity)+'</td><td>'+number(cost)+
+      '</td><td>'+number(l.saleUnitPrice)+'</td><td>'+money(value)+'</td><td>'+money(a.amount)+'</td></tr>');
+    return value??0;
+  }
+  for(const ch of ordered(d.chapters)){
+    const a=chapters.get(ch.id);
+    let cost=0;
+    rows.push(banner("chapter",e(ch.title),null,null));
+    for(const l of ch.lines.filter(l=>!l.groupId))cost+=round(detail(l));
+    for(const g of ordered(ch.groups)){
+      const group=groups.get(g.id),pos=rows.length;
+      rows.push("");
+      let subtotal=0;
+      for(const l of ch.lines.filter(l=>l.groupId===g.id))subtotal+=detail(l);
+      cost+=round(subtotal);
+      rows[pos]=banner("group",e(g.title)+" × "+number(g.quantity??1)+
+        (group.independentPrice?" · prezzo autonomo":group.detailComplete?"":" · parziale"),round(subtotal),group.subtotal);
+    }
+    const own=ch.pricing?.internalCost;
+    rows.push(banner("sum","Totale "+e(ch.title)+(a.includedInGroupTotal?" · già incluso":"")+
+      (own!=null?" · costo a corpo":"")+(a.independentSubtotal!=null?" · vendita a corpo":"")+
+      (a.isGroupTotal&&own==null?" · costi nei capitoli inclusi":""),own??(a.isGroupTotal?null:round(cost)),a.subtotal));
+  }
+  const metrics=[["Imponibile",money(t.taxable)],["Costi",money(c.cost)],["Utile",money(c.profit)],["Margine",summaryPct(c.marginPercent)]];
+  const warnings=[...new Set([...(t.partial||!c.complete?["Preventivo parziale. L’imponibile comprende solo gli importi calcolabili."]:[]),...(c.missing||[])])];
+  return '<!doctype html><html lang="it"><meta charset="utf-8"><title>USO INTERNO · '+e(q.reference)+'</title>'+
+    `<style>@page{size:A4 landscape;margin:12mm}body{font:10pt Arial;color:#18324b;margin:18px}
+    header,section{display:flex;justify-content:space-between;gap:12px}section{margin:12px 0}
+    section div{flex:1;padding:8px;border:1px solid #9ab}strong{display:block;font-size:14pt;margin-top:4px}
+    h1{font-size:16pt;margin:5px 0}button{background:#145994;color:white;border:0;border-radius:4px;padding:10px;cursor:pointer}
+    table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9pt}
+    td,th{padding:5px;text-align:right;border-bottom:1px solid #cbd6df;overflow-wrap:anywhere}
+    td:first-child,th:first-child{text-align:left}th,.group,.sum{background:#edf3f7;font-weight:bold}
+    .chapter{background:#204463;color:white;font-weight:bold}.chapter,.group{break-after:avoid}
+    .sum{border-top:2px solid #53718b}tr,li{break-inside:avoid}.private,li{color:#982b18}
+    @media print{body{margin:0}header{display:none}thead{display:table-header-group}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+    </style><body><header><b>Bozza salvata · Non emette il preventivo</b><button>Stampa / Salva PDF</button></header>`+
+    '<h1>'+e(q.reference)+' · '+e(d.subject)+'</h1>'+e(d.issuer.name)+' → '+e(d.recipient.name)+' · '+new Date().toLocaleDateString("it-IT")+
+    '<section>'+metrics.map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join("")+'</section>'+
+    'Lavorazioni '+money(t.workBase)+' · Generali '+money(t.general)+' · Imprevisti '+money(t.contingency)+' · Sconto '+money(t.discount)+
+    '<p>Importi in euro, IVA esclusa. Quantità comprensive del moltiplicatore di gruppo. Il trattino indica un dato assente o non applicabile. I totali a corpo sostituiscono il dettaglio.</p>'+
+    (warnings.length?'<ul>'+warnings.map(w=>'<li>'+e(w)+'</li>').join("")+'</ul>':'')+
+    '<table><colgroup><col style="width:40%"><col style="width:6%"><col style="width:8%"><col span="4" style="width:11.5%"></colgroup>'+
+    '<thead><tr><th colspan="7" class="private">RISERVATO · USO INTERNO · NON INVIARE AL CLIENTE · '+e(q.reference)+'</th></tr>'+
+    '<tr><th>Capitolo / gruppo / voce</th><th>U.M.</th><th>Quantità</th><th>Costo unit.</th><th>Prezzo unit.</th><th>Costo</th><th>Vendita</th></tr></thead>'+
+    '<tbody>'+rows.join("")+'</tbody></table></body></html>';
+}
+async function printWithCosts(){
+  if(!canPrintCosts())throw Error("Apri un preventivo emesso con accesso ai costi.");
+  const w=window.open("","_blank");
+  if(!w)throw Error("Consenti le finestre a comparsa per la stampa interna.");
+  w.opener=null;
+  const doc=w.document;
+  doc.body.textContent="Preparazione stampa interna della bozza salvata…";
+  const id=quote.id,company=companyId,path="/api/quotes/"+id,params="?companyId="+encodeURIComponent(company);
+  try{
+    const before=await request(path+"/economic-summary"+params);
+    const [q,t]=await Promise.all([request(path+params+"&includeInternal=true"),request(path+"/totals"+params)]);
+    const s=await request(path+"/economic-summary"+params);
+    if(w.closed||w.document!==doc)return;
+    if(!canPrintCosts()||quote.id!==id||companyId!==company||q.id!==id||q.companyId!==company||
+        quoteMode(q)!=="emessi"||!s.current.fingerprint||s.current.fingerprint!==before.current.fingerprint||
+        (s.current.revenue!=null&&s.current.revenue!==t.taxable))
+      throw Error("Preventivo cambiato. Riapri la bozza e riprova.");
+    const html=costPrintHtml(q,t,s);
+    doc.open();doc.write(html);doc.close();
+    doc.querySelector("button").onclick=()=>w.print();
+    status("Anteprima interna aperta sulla bozza salvata. Nessuna emissione.");
+  }catch(err){if(!w.closed)w.close();throw err;}
+}
+$("printCosts").onclick=()=>guard(printWithCosts);
 $("pdf").onclick=()=>guard(async()=>{ensureCommercialMode();await save();await downloadPdf();});
 $("receivedPdfUpload").onclick=()=>guard(uploadReceivedPdf);
 $("receivedPdfList").onclick=e=>guard(async()=>{
