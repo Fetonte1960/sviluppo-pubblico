@@ -1,7 +1,7 @@
 "use strict";
 // Demo only. GitHub Pages hosts this static frontend; the authorized API URL is configured explicitly.
 // No Neon credentials, company identity tokens or internal secrets in the frontend.
-const APP_VERSION="1.14.1";
+const APP_VERSION="1.14.2";
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1790,15 +1790,19 @@ function renderBodyGrid(){
   const d=quote.draft,filter=$("chapterFilter").value||"all";
   $("bodyDocumentLabel").textContent=quote.reference+" · "+d.recipient.name;
   const sections=d.sections||[],blocks=d.blocks||[],rows=[];
+  const economics=economicInputsEnabled();
+  const extra=economics?3:0;
+  const unitMoney=n=>n==null?"—":Number(n).toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:6})+" €";
+  const percent=n=>n==null?"—":Number(n).toLocaleString("it-IT",{maximumFractionDigits:4})+"%";
   function addDocumentRows(chapterId){
     for(const section of sections.filter(x=>(x.chapterId||null)===(chapterId||null))
         .sort((a,b)=>a.order-b.order))
-      rows.push('<tr class="document-row"><td colspan="6"><b>Sezione esterna: '+
+      rows.push('<tr class="document-row"><td colspan="'+(6+extra)+'"><b>Sezione esterna: '+
         escapeHtml(section.title)+'</b><div class="hint">'+
         escapeHtml(section.text.slice(0,220))+'</div></td>'+
         '<td><button type="button" data-show-section>Sezioni</button></td></tr>');
     for(const block of blocks.filter(x=>chapterId?x.chapterId===chapterId:!x.chapterId))
-      rows.push('<tr class="document-row"><td colspan="6"><b>Immagine: '+
+      rows.push('<tr class="document-row"><td colspan="'+(6+extra)+'"><b>Immagine: '+
         escapeHtml(block.title||"Allegato")+'</b><div class="hint">'+
         escapeHtml(block.caption||"")+'</div></td>'+
         '<td><button type="button" data-show-image>Immagini</button></td></tr>');
@@ -1808,6 +1812,8 @@ function renderBodyGrid(){
     const effectiveQty=line.quantity==null?null:Number(line.quantity)*Number(multiplier);
     const value=(effectiveQty!=null&&line.saleUnitPrice!=null)
       ?fmt(effectiveQty*Number(line.saleUnitPrice)):"Da definire";
+    const unitCost=line.verify?null:line.internalCost;
+    const cost=effectiveQty==null||unitCost==null?"Da definire":fmt(effectiveQty*Number(unitCost));
     rows.push('<tr class="body-line-row '+(group?'group-child ':'')+
       (selectedLineId===line.id?'selected':'')+
       '" data-select-line="'+escapeHtml(line.id)+'" tabindex="0" role="button" '+
@@ -1817,7 +1823,10 @@ function renderBodyGrid(){
       '<td'+(line.sourceProjectId?' title="'+escapeHtml(line.sourceProjectId)+'"':'')+'>'+escapeHtml(sourceProjectLabel(line))+'</td>'+
       '<td class="align-right">'+escapeHtml(effectiveQty??"—")+'</td>'+
       '<td>'+escapeHtml(line.unit)+'</td>'+
-      '<td class="align-right">'+(line.saleUnitPrice==null?"—":fmt(line.saleUnitPrice))+'</td>'+
+      (economics?'<td class="align-right">'+unitMoney(unitCost)+'</td>'+
+        '<td class="align-right">'+percent(line.markupPercent)+'</td>':'')+
+      '<td class="align-right">'+unitMoney(line.saleUnitPrice)+'</td>'+
+      (economics?'<td class="align-right">'+cost+'</td>':'')+
       '<td class="align-right"><b>'+value+'</b></td>'+
       '<td><button type="button" data-edit-line="'+escapeHtml(line.id)+'">Modifica</button></td></tr>');
   }
@@ -1830,7 +1839,7 @@ function renderBodyGrid(){
     const capLabel=cTotal!=null?
       'Totale autonomo · '+fmt(cTotal):
       'Capitolo con '+groups.length+' gruppi e '+direct.length+' voci autonome';
-    rows.push('<tr class="body-chapter-row"><td colspan="5"><b>CAPITOLO: '+
+    rows.push('<tr class="body-chapter-row"><td colspan="'+(5+extra)+'"><b>CAPITOLO: '+
       escapeHtml(chapter.title)+'</b> <span class="muted">('+
       groups.length+' gruppi, '+chapter.lines.length+' voci)</span></td>'+
       '<td class="align-right">'+capLabel+'</td>'+
@@ -1851,7 +1860,7 @@ function renderBodyGrid(){
         ? 'Prezzo gruppo · '+fmt(group.unitSalePrice)+' × '+group.quantity+
           ' = '+fmt(ownTotal)
         :complete?'Computo gruppo · '+fmt(analytic):'Prezzi gruppo non completi';
-      rows.push('<tr class="body-group-row"><td colspan="5"><b>GRUPPO: '+
+      rows.push('<tr class="body-group-row"><td colspan="'+(5+extra)+'"><b>GRUPPO: '+
         escapeHtml(group.title)+'</b> <span class="muted">('+
         members.length+' voci · Quantità: '+escapeHtml(group.quantity??"non dichiarata")+
         ')</span></td><td class="align-right">'+description+'</td>'+
@@ -1860,11 +1869,16 @@ function renderBodyGrid(){
       members.forEach(l=>lineRow(l,group));
     }
   }
-  host.innerHTML='<div class="body-grid-scroll"><table class="body-quote-table">'+
+  host.innerHTML=(economics?'<p class="hint">Valori analitici delle voci: costo corrente del Prezziario per le voci collegate, costo registrato per le altre; ricarico registrato, non ricalcolato. Prezzo di vendita del preventivo. I totali autonomi e gli arrotondamenti per gruppo prevalgono nel riepilogo.</p>':'')+
+    '<div class="body-grid-scroll"><table class="body-quote-table'+(economics?' body-quote-economics':'')+'">'+
     '<thead><tr><th>Codice / Descrizione</th><th>Progetto</th><th>Quantità effettiva</th>'+
-    '<th>U.M.</th><th>Prezzo unitario</th><th>Importo analitico</th>'+
+    '<th>U.M.</th>'+
+    (economics?'<th>Costo unit. acquisto</th><th>Ricarico %</th>':'')+
+    '<th>Prezzo unit. vendita</th>'+
+    (economics?'<th>Tot. acquisto</th>':'')+
+    '<th>Tot. vendita</th>'+
     '<th>Azioni</th></tr></thead><tbody>'+
-    (rows.join("")||'<tr><td colspan="7" class="empty">Nessuna voce inserita.</td></tr>')+
+    (rows.join("")||'<tr><td colspan="'+(7+extra)+'" class="empty">Nessuna voce inserita.</td></tr>')+
     '</tbody></table></div>';
   refreshTotals();
 }
@@ -1989,7 +2003,7 @@ async function openQuote(id){
   // Validate the actual server response, not only the archive row: this also
   // closes deep-link/programmatic access to documents received from outside.
   const opened=await request("/api/quotes/"+id+"?companyId="+companyId+
-    (!projectMode&&chapterEconomicInputsEnabled()?"&includeInternal=true":""));
+    (economicInputsEnabled()||chapterEconomicInputsEnabled()?"&includeInternal=true":""));
   if(projectMode&&!projectEligibleQuote(opened))
     throw Error("Questo documento non è un progetto della nostra organizzazione.");
   const sourceNames=new Map(),openedCompany=companyId;
@@ -2516,6 +2530,7 @@ $("priceList").onclick=e=>guard(async()=>{
     if(quote)await save();
     await request("/api/prices/"+companyId+"/"+b.dataset.saveprice,json("PUT",payload));
     await refresh();
+    if(quote)await openQuote(quote.id);
     status("Voce "+work.code+" aggiornata nel prezziario dell'emittente.");
   }finally{b.disabled=false;}
 });

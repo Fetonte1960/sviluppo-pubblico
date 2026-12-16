@@ -182,6 +182,7 @@
 .body-grid-header .hint{text-align:right}
 .body-grid-scroll{width:100%;overflow:auto}
 .body-quote-table{width:100%;min-width:700px;border-collapse:collapse;font-size:.85rem}
+.body-quote-table.body-quote-economics{min-width:1080px}
 .body-quote-table th{text-align:left;background:#eaf1f8;color:#294665;font-weight:700;padding:11px 8px}
 .body-quote-table td{padding:11px 8px;border-bottom:1px solid #e1e9f0;vertical-align:middle}
 .body-quote-table td.align-right{text-align:right;white-space:nowrap}
