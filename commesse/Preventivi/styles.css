@@ -459,6 +459,9 @@ html[data-presentation="progetti"] .general-document-actions {
 .bimcad-preview-cell{display:flex;flex-direction:column;gap:4px;min-width:170px}
 .bimcad-preview-name{max-width:240px;overflow-wrap:anywhere;font-size:.8rem}
 .bimcad-preview-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bimcad-table .bimcad-excel-upload{background:#217346;color:white;border-color:#217346}
+.bimcad-table .bimcad-excel-upload:not(:disabled):hover{background:#185a37}
+.bimcad-table .bimcad-excel-upload:disabled{opacity:.55}
 .bimcad-pdf-dialog{width:min(96vw,1350px);max-width:96vw;height:92vh;max-height:92vh;padding:12px}
 .bimcad-pdf-dialog[open]{display:flex;flex-direction:column}
 .bimcad-pdf-dialog .dialog-title{flex:0 0 auto;gap:10px}
