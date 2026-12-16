@@ -1,7 +1,7 @@
 "use strict";
 // Demo only. GitHub Pages hosts this static frontend; the authorized API URL is configured explicitly.
 // No Neon credentials, company identity tokens or internal secrets in the frontend.
-const APP_VERSION="1.14.2";
+const APP_VERSION="1.14.3";
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1789,7 +1789,7 @@ function renderBodyGrid(){
   }
   const d=quote.draft,filter=$("chapterFilter").value||"all";
   $("bodyDocumentLabel").textContent=quote.reference+" · "+d.recipient.name;
-  const sections=d.sections||[],blocks=d.blocks||[],rows=[];
+  const sections=d.sections||[],blocks=d.blocks||[],rows=[],documentRows=[];
   const economics=economicInputsEnabled();
   const extra=economics?3:0;
   const unitMoney=n=>n==null?"—":Number(n).toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:6})+" €";
@@ -1797,12 +1797,12 @@ function renderBodyGrid(){
   function addDocumentRows(chapterId){
     for(const section of sections.filter(x=>(x.chapterId||null)===(chapterId||null))
         .sort((a,b)=>a.order-b.order))
-      rows.push('<tr class="document-row"><td colspan="'+(6+extra)+'"><b>Sezione esterna: '+
+      documentRows.push('<tr class="document-row"><td><b>Sezione esterna: '+
         escapeHtml(section.title)+'</b><div class="hint">'+
         escapeHtml(section.text.slice(0,220))+'</div></td>'+
         '<td><button type="button" data-show-section>Sezioni</button></td></tr>');
     for(const block of blocks.filter(x=>chapterId?x.chapterId===chapterId:!x.chapterId))
-      rows.push('<tr class="document-row"><td colspan="'+(6+extra)+'"><b>Immagine: '+
+      documentRows.push('<tr class="document-row"><td><b>Immagine: '+
         escapeHtml(block.title||"Allegato")+'</b><div class="hint">'+
         escapeHtml(block.caption||"")+'</div></td>'+
         '<td><button type="button" data-show-image>Immagini</button></td></tr>');
@@ -1879,7 +1879,8 @@ function renderBodyGrid(){
     '<th>Tot. vendita</th>'+
     '<th>Azioni</th></tr></thead><tbody>'+
     (rows.join("")||'<tr><td colspan="'+(7+extra)+'" class="empty">Nessuna voce inserita.</td></tr>')+
-    '</tbody></table></div>';
+    '</tbody></table></div>'+
+    (documentRows.length?'<div class="body-grid-scroll body-document-list"><h4>Sezioni esterne e immagini</h4><table class="body-quote-table" aria-label="Sezioni esterne e immagini"><tbody>'+documentRows.join("")+'</tbody></table></div>':'');
   refreshTotals();
 }
 

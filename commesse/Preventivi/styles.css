@@ -195,6 +195,10 @@
 .body-line-row button,.body-chapter-row button,.document-row button{font-size:.76rem;padding:6px 9px;background:#e2edf6;color:#175078}
 .document-row{background:#f9fbfd}
 .document-row td{font-style:italic}
+.body-document-list{margin-top:16px}
+.body-document-list h4{margin:0 0 8px;color:#294665}
+.body-document-list .body-quote-table{min-width:0}
+.body-document-list .document-row td:last-child{width:1%;white-space:nowrap}
 .body-grid-content #totals{margin-top:16px;background:#f1f6fb;border-radius:7px;padding:6px 12px}
 .body-grid-content #editor.empty{padding:0;text-align:left;color:inherit}
 .general-document-actions{background:white;border:1px solid #d7e2ed;border-radius:8px;margin-top:12px;padding:12px 15px}
