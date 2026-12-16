@@ -1,7 +1,7 @@
 "use strict";
 // Demo only. GitHub Pages hosts this static frontend; the authorized API URL is configured explicitly.
 // No Neon credentials, company identity tokens or internal secrets in the frontend.
-const APP_VERSION="1.14.0";
+const APP_VERSION="1.14.1";
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1774,6 +1774,11 @@ function renderSectionList(){
     '<div class="hint">'+escapeHtml(section.text.slice(0,90))+'</div>'+
     '<button type="button" data-delete-section="'+escapeHtml(section.id)+'">Rimuovi sezione</button></div>').join("") ;
 }
+let lineSourceProjectNames=new Map();
+function sourceProjectLabel(line){
+  if(!line.sourceProjectId)return "Manuale";
+  return lineSourceProjectNames.get(line.sourceProjectId)||"Progetto non disponibile";
+}
 function renderBodyGrid(){
   const host=$("editor");
   if(!quote){
@@ -1788,12 +1793,12 @@ function renderBodyGrid(){
   function addDocumentRows(chapterId){
     for(const section of sections.filter(x=>(x.chapterId||null)===(chapterId||null))
         .sort((a,b)=>a.order-b.order))
-      rows.push('<tr class="document-row"><td colspan="5"><b>Sezione esterna: '+
+      rows.push('<tr class="document-row"><td colspan="6"><b>Sezione esterna: '+
         escapeHtml(section.title)+'</b><div class="hint">'+
         escapeHtml(section.text.slice(0,220))+'</div></td>'+
         '<td><button type="button" data-show-section>Sezioni</button></td></tr>');
     for(const block of blocks.filter(x=>chapterId?x.chapterId===chapterId:!x.chapterId))
-      rows.push('<tr class="document-row"><td colspan="5"><b>Immagine: '+
+      rows.push('<tr class="document-row"><td colspan="6"><b>Immagine: '+
         escapeHtml(block.title||"Allegato")+'</b><div class="hint">'+
         escapeHtml(block.caption||"")+'</div></td>'+
         '<td><button type="button" data-show-image>Immagini</button></td></tr>');
@@ -1809,6 +1814,7 @@ function renderBodyGrid(){
       'aria-label="Modifica voce '+escapeHtml(line.code)+'"><td><b>'+
       escapeHtml(line.code)+'</b> — '+escapeHtml(line.description)+
       (line.verify?' <span class="badge">DA VERIFICARE</span>':'')+'</td>'+
+      '<td'+(line.sourceProjectId?' title="'+escapeHtml(line.sourceProjectId)+'"':'')+'>'+escapeHtml(sourceProjectLabel(line))+'</td>'+
       '<td class="align-right">'+escapeHtml(effectiveQty??"—")+'</td>'+
       '<td>'+escapeHtml(line.unit)+'</td>'+
       '<td class="align-right">'+(line.saleUnitPrice==null?"—":fmt(line.saleUnitPrice))+'</td>'+
@@ -1824,7 +1830,7 @@ function renderBodyGrid(){
     const capLabel=cTotal!=null?
       'Totale autonomo · '+fmt(cTotal):
       'Capitolo con '+groups.length+' gruppi e '+direct.length+' voci autonome';
-    rows.push('<tr class="body-chapter-row"><td colspan="4"><b>CAPITOLO: '+
+    rows.push('<tr class="body-chapter-row"><td colspan="5"><b>CAPITOLO: '+
       escapeHtml(chapter.title)+'</b> <span class="muted">('+
       groups.length+' gruppi, '+chapter.lines.length+' voci)</span></td>'+
       '<td class="align-right">'+capLabel+'</td>'+
@@ -1845,7 +1851,7 @@ function renderBodyGrid(){
         ? 'Prezzo gruppo · '+fmt(group.unitSalePrice)+' × '+group.quantity+
           ' = '+fmt(ownTotal)
         :complete?'Computo gruppo · '+fmt(analytic):'Prezzi gruppo non completi';
-      rows.push('<tr class="body-group-row"><td colspan="4"><b>GRUPPO: '+
+      rows.push('<tr class="body-group-row"><td colspan="5"><b>GRUPPO: '+
         escapeHtml(group.title)+'</b> <span class="muted">('+
         members.length+' voci · Quantità: '+escapeHtml(group.quantity??"non dichiarata")+
         ')</span></td><td class="align-right">'+description+'</td>'+
@@ -1855,10 +1861,10 @@ function renderBodyGrid(){
     }
   }
   host.innerHTML='<div class="body-grid-scroll"><table class="body-quote-table">'+
-    '<thead><tr><th>Codice / Descrizione</th><th>Quantità effettiva</th>'+
+    '<thead><tr><th>Codice / Descrizione</th><th>Progetto</th><th>Quantità effettiva</th>'+
     '<th>U.M.</th><th>Prezzo unitario</th><th>Importo analitico</th>'+
     '<th>Azioni</th></tr></thead><tbody>'+
-    (rows.join("")||'<tr><td colspan="6" class="empty">Nessuna voce inserita.</td></tr>')+
+    (rows.join("")||'<tr><td colspan="7" class="empty">Nessuna voce inserita.</td></tr>')+
     '</tbody></table></div>';
   refreshTotals();
 }
@@ -1962,7 +1968,7 @@ function clearOpenedQuote(){
   if(bimCadWindow&&!bimCadWindow.closed)bimCadWindow.close();
   bimCadWindow=null;bimCadOpen=null;bimCadProjects=[];bimCadTypes=[];
   closeBimCadPreview();++bimCadRefreshSerial;bimCadProperties=[];bimCadChapters=[];bimCadExcel=[];bimCadExcelEnabled=false;
-  quote=null;selectedLineId=null;pendingChapterFocus=null;
+  quote=null;lineSourceProjectNames.clear();selectedLineId=null;pendingChapterFocus=null;
   if(toolMode==="editLine"){toolMode="line";showTool("line");}
   renderFinancialSettings(); // Clear historic PDF buttons and stale print fields.
   $("printedArchiveList").innerHTML='<p class="hint">Apri un preventivo per vedere le stampe.</p>';
@@ -1986,7 +1992,17 @@ async function openQuote(id){
     (!projectMode&&chapterEconomicInputsEnabled()?"&includeInternal=true":""));
   if(projectMode&&!projectEligibleQuote(opened))
     throw Error("Questo documento non è un progetto della nostra organizzazione.");
+  const sourceNames=new Map(),openedCompany=companyId;
+  // No additional request for existing/manual quotes.
+  if(opened.draft.chapters.some(c=>c.lines.some(l=>l.sourceProjectId))){
+    try{
+      const projects=await request("/api/bim-cad/projects"+bimCadQuery({companyId:openedCompany,quoteId:id}));
+      for(const project of projects)sourceNames.set(project.id,project.name);
+    }catch(error){ /* Keep provenance visible by UUID even if a project is archived/unavailable. */ }
+    if(companyId!==openedCompany)return;
+  }
   const previousId=quote?.id;
+  lineSourceProjectNames=sourceNames;
   quote=opened;
   if(previousId!==id){
     closeBimCadPreview();++bimCadRefreshSerial;
