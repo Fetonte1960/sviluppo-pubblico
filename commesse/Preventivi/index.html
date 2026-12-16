@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="it">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Preventivi V1.14.3 — FastPharma Access TEST</title><link rel="stylesheet" href="styles.css?v=1.14.3"></head>
+<title>Preventivi V1.15.0 — FastPharma Access TEST</title><link rel="stylesheet" href="styles.css?v=1.15.0"></head>
 <body>
 <header class="compact-header" hidden>
   <a id="integratedMenuLink" href="/fastpharma-menu" hidden>← Menu generale</a>
@@ -19,7 +19,7 @@
 </header>
 <dialog id="infoDialog" class="app-dialog info-dialog">
  <div class="dialog-title"><h2>Preventivi — informazioni</h2><button type="button" id="closeInfo" class="button-secondary">Chiudi</button></div>
- <p><b>Frontend: <span id="infoVersion">V1.14.3</span></b> · <span id="infoServiceVersion">Servizio: n.d.</span></p>
+ <p><b>Frontend: <span id="infoVersion">V1.15.0</span></b> · <span id="infoServiceVersion">Servizio: n.d.</span></p>
  <p id="storageDescription" class="hint">Frontend GitHub Pages, backend .NET su Render. Modalità archivio in verifica.</p>
  <p id="status" aria-live="polite">Connessione non inizializzata</p>
  <details class="connection-settings"><summary>Connessione demo (avanzate)</summary>
@@ -379,7 +379,8 @@
           <h2>3. BIM-CAD — progetti del preventivo</h2>
           <p class="hint" id="bimCadQuoteLabel">Apri un preventivo dalla scheda Generale per gestirne i progetti.</p>
         </div>
-        <button id="bimCadRefresh" type="button" class="button-secondary">Aggiorna elenco</button>
+        <div class="bimcad-preview-actions"><button id="bimCadUpdateQuote" type="button" disabled>Aggiorna preventivo</button>
+        <button id="bimCadRefresh" type="button" class="button-secondary">Aggiorna elenco</button></div>
       </div>
       <form id="bimCadCreateForm" class="bimcad-create">
         <label>Nome nuovo progetto
@@ -546,9 +547,15 @@
     </div>
   </section>
 </main>
+<dialog id="bimCadUpdateDialog" class="app-dialog" aria-label="Anteprima aggiornamento preventivo">
+  <div class="dialog-title"><h2>Aggiorna preventivo da Excel</h2><button id="bimCadUpdateClose" type="button" class="button-secondary">Chiudi</button></div>
+  <div id="bimCadUpdateDetails"></div>
+  <p class="hint">Saranno sostituite soltanto le voci dei progetti elaborati. Le voci Manuale, i totali autonomi e le revisioni precedenti restano invariati.</p>
+  <button type="button" id="bimCadUpdateApply">Applica aggiornamento</button>
+</dialog>
 <dialog id="bimCadPdfDialog" class="app-dialog bimcad-pdf-dialog" aria-label="Anteprima PDF">
   <div class="dialog-title"><h2 id="bimCadPdfTitle">Anteprima PDF</h2><div class="bimcad-preview-actions"><a id="bimCadPdfDownload" class="button-secondary" download>Scarica PDF</a><button type="button" id="bimCadPdfClose">Chiudi</button></div></div>
   <iframe id="bimCadPdfFrame" title="Visualizzazione anteprima PDF"></iframe>
 </dialog>
-<script src="app.js?v=1.14.3"></script>
+<script src="app.js?v=1.15.0"></script>
 </body></html>
